@@ -41,6 +41,7 @@ let settings = null;
 let compactor = null;
 let busy = false;
 let lastChapterKey = '';
+let indexCacheKey = '';
 
 function ctx() {
     if (!context) context = getContext();
@@ -154,7 +155,13 @@ function compactorInstance() {
 
 function refresh() {
     const instance = compactorInstance();
-    instance.refresh();
+    const chat = ctx().chat || [];
+    const last = chat[chat.length - 1]?.mes || '';
+    const key = `${chat.length}|${last.length}|${last.slice(-64)}`;
+    if (key !== indexCacheKey) {
+        indexCacheKey = key;
+        instance.refresh();
+    }
     renderTree();
     return instance.index;
 }
@@ -204,9 +211,12 @@ function chapterLine(arcTitle, chapter) {
     const row = document.createElement('div');
     row.className = 'arc_chapter_row';
 
+    const stale = state?.summary ? instance.isStale(arcTitle, chapter.number) : false;
     const label = document.createElement('span');
     label.className = state?.summary ? 'arc_chapter_label arc_done' : 'arc_chapter_label';
-    label.textContent = `Cap. ${chapter.number ?? '?'}${chapter.name ? ` — ${chapter.name}` : ''} · ${chapter.count} msgs`;
+    label.textContent = `Cap. ${chapter.number ?? '?'}${chapter.name ? ` — ${chapter.name}` : ''} · ${chapter.count} msgs`
+        + (stale ? ' · obsoleto' : '');
+    if (stale) label.classList.add('arc_stale');
     row.appendChild(label);
 
     row.appendChild(miniButton('Compactar', () => runExclusive(`Compactando cap. ${chapter.number}…`, async () => {
@@ -255,6 +265,38 @@ function renderTree() {
         details.appendChild(actions);
 
         host.appendChild(details);
+    }
+
+    const orphans = instance.index.orphans || [];
+    if (orphans.length) {
+        const box = document.createElement('div');
+        box.className = 'arc_orphans';
+        const title = document.createElement('div');
+        title.innerHTML = '<b>Tramos sin cabecera</b> <small>(historia anterior a la extensión)</small>';
+        box.appendChild(title);
+        for (const orphan of orphans) {
+            const row = document.createElement('div');
+            row.className = 'arc_chapter_row';
+            const label = document.createElement('span');
+            label.className = 'arc_chapter_label';
+            label.textContent = `${orphan.count} msgs (posiciones ${orphan.start + 1}-${orphan.end + 1})`;
+            row.appendChild(label);
+            row.appendChild(miniButton('Adoptar y compactar', () => runExclusive('Compactando tramo adoptado…', async () => {
+                const lastArc = instance.index.arcs[instance.index.arcs.length - 1];
+                await instance.compactRange({
+                    arcTitle: lastArc?.title || 'Prólogo',
+                    chapterNumber: 0,
+                    chapterName: 'Prólogo (adoptado)',
+                    start: orphan.start,
+                    end: orphan.end,
+                    sourceCount: orphan.count,
+                });
+                refresh();
+                refreshInjection();
+            })));
+            box.appendChild(row);
+        }
+        host.appendChild(box);
     }
 
     const warnings = document.getElementById('arc_compactor_warnings');
@@ -372,6 +414,7 @@ function chapterKey() {
 }
 
 function onChatChanged() {
+    indexCacheKey = '';
     refresh();
     lastChapterKey = chapterKey();
     refreshInjection();

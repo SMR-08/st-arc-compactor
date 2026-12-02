@@ -219,3 +219,55 @@ test('ST sim: extractAnchor acepta el resumen simulado del LLM', () => {
     assert.ok(anchor.startsWith('## 9.'));
     assert.ok(anchor.includes('Anclaje sintetizado'));
 });
+
+test('ST sim: historia ya iniciada sin cabeceras se puede adoptar y compactar', async () => {
+    const chat = [m('Arranque antiguo de la historia, sin cabecera.'), m('Sigue la escena antigua.')];
+    const host = makeHost(chat);
+    const index = host.compactor.refresh();
+    assert.equal(index.arcs.length, 0);
+    assert.equal(index.orphans.length, 1);
+    assert.equal(index.orphans[0].count, 2);
+
+    await host.compactor.compactRange({
+        arcTitle: 'Prólogo', chapterNumber: 0, chapterName: 'Prólogo (adoptado)',
+        start: 0, end: 1, sourceCount: 2,
+    });
+    const state = host.compactor.chapterState('Prólogo', 0);
+    assert.ok(state.summary.startsWith('RESUMEN PARCIAL'));
+    assert.equal(host.store.saves, 1);
+});
+
+test('ST sim: un resumen queda obsoleto si su material cambia', async () => {
+    const host = makeHost(storyChat());
+    host.compactor.refresh();
+    await host.compactor.compactChapter('El Eco', 1);
+    assert.equal(host.compactor.isStale('El Eco', 1), false);
+    host.chat[1].mes += ' (editado después de resumir)';
+    host.compactor.refresh();
+    assert.equal(host.compactor.isStale('El Eco', 1), true);
+});
+
+test('ST sim: el anclaje inyectado es solo del arco inmediatamente anterior', () => {
+    const chat = [
+        m('[Arco: Uno | Cap. 1: A]'), m('texto uno'),
+        m('[Arco: Dos | Cap. 1: B]'), m('texto dos'),
+        m('[Arco: Tres | Cap. 1: C]'), m('texto tres'),
+    ];
+    const host = makeHost(chat);
+    host.compactor.refresh();
+    host.compactor.arcState('Uno', true).anchor = 'anclaje del uno';
+    assert.equal(host.compactor.previousAnchor(), null, 'no se salta el arco intermedio sin resumen');
+
+    host.compactor.arcState('Dos', true).anchor = 'anclaje del dos';
+    assert.equal(host.compactor.previousAnchor().arcTitle, 'Dos');
+});
+
+test('ST sim: compactRange no exige que el rango esté en el índice', async () => {
+    const host = makeHost([m('mensaje suelto uno'), m('mensaje suelto dos')]);
+    host.compactor.refresh();
+    const summary = await host.compactor.compactRange({
+        arcTitle: 'Suelto', chapterNumber: 0, chapterName: 'x', start: 0, end: 1,
+    });
+    assert.ok(summary.includes('RESUMEN PARCIAL'));
+    assert.equal(host.compactor.chapterState('Suelto', 0).sourceMessages, 0);
+});

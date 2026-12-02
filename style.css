@@ -112,3 +112,13 @@
 #arc_compactor_panel .arc_log_ok {
     color: #8fd18f;
 }
+
+#arc_compactor_panel .arc_chapter_label.arc_stale {
+    color: #f0b35a;
+}
+
+#arc_compactor_panel .arc_orphans {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--SmartThemeBorderColor, #444);
+}

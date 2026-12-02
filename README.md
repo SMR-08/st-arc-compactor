@@ -102,6 +102,21 @@ node --test tests/*.test.js
   historial, inyección fuera del array `chat`, flujo de herramientas con y sin
   confirmación, y compactación completa con un LLM falso.
 
+## Casos edge
+
+| Caso | Qué hace |
+|---|---|
+| Historia empezada antes de instalar la extensión | El panel muestra los tramos sin cabecera con **Adoptar y compactar**: crea un `Cap. 0 — Prólogo (adoptado)` en el último arco (o en "Prólogo") y resume ese material. |
+| Mensajes sin cabecera entre capítulos | Cuentan como parte del capítulo anterior; si están antes del primero, salen como tramo adoptable. |
+| Editas o haces swipe después de resumir | El resumen se marca **obsoleto** comparando una huella del material con la guardada. |
+| Cambias el título del arco a mitad | Se crea un arco nuevo. Los resúmenes se indexan por título: si repites título, lo avisa. |
+| Numeración hacia atrás o repetida | Aviso en el panel; se sigue pidiendo el capítulo por número. |
+| Dos arcos con el mismo título | Comparten entrada de resumen (limitación conocida, se avisa en la consola). |
+| Mensajes ocultos | Se incluyen en el resumen (siguen siendo historia); los de sistema no. |
+| Chat ramificado / exportado | El almacén vive en el chat: un branch empieza sin resúmenes. Exporta `.md` antes. |
+| Chats muy largos | El índice se recalcula solo si cambia la longitud o el último mensaje. |
+| Arco anterior sin anclaje | No se inyecta nada: nunca se salta un arco intermedio para inyectar uno más viejo. |
+
 ## Límites conocidos
 
 - La cabecera la escribe el modelo: si la omite, ese mensaje cuenta como parte del

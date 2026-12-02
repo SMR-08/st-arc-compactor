@@ -71,8 +71,10 @@ test('Índice: avisa de mensajes previos sin cabecera y de numeración hacia atr
         msg('x'),
         msg('[Arco: Uno | Cap. 2: Dos]'),
     ];
-    const { arcs, warnings } = buildIndex(chat);
+    const { arcs, warnings, orphans } = buildIndex(chat);
     assert.equal(arcs.length, 1);
+    assert.equal(orphans.length, 1);
+    assert.deepEqual([orphans[0].start, orphans[0].end, orphans[0].count], [0, 0, 1]);
     assert.ok(warnings.some(w => w.includes('sin cabecera')));
     assert.ok(warnings.some(w => w.includes('revisa la numeración')));
 });

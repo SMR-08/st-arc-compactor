@@ -112,6 +112,7 @@ export function buildIndex(messages) {
     const list = Array.isArray(messages) ? messages : [];
     const arcs = [];
     const warnings = [];
+    const orphans = [];
 
     let currentArc = null;
     let currentChapter = null;
@@ -120,6 +121,7 @@ export function buildIndex(messages) {
 
     const pushPendingAsOrphan = (endIndex) => {
         if (pending.count > 0) {
+            orphans.push({ start: pending.start, end: endIndex, count: pending.count });
             warnings.push(
                 `${pending.count} mensaje(s) sin cabecera entre las posiciones ${pending.start + 1}-${endIndex}, fuera de todo capítulo`,
             );
@@ -177,7 +179,7 @@ export function buildIndex(messages) {
         arc.messageCount = arc.chapters.reduce((total, chapter) => total + chapter.count, 0);
     }
 
-    return { arcs, warnings };
+    return { arcs, orphans, warnings };
 }
 
 /** Texto de un rango de mensajes, con el hablante delante. */
@@ -406,4 +408,19 @@ export function toMarkdown({ arc, chapters }) {
         lines.push(chapter.summary?.trim() || '_(sin resumen)_', '');
     }
     return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Huella de vigencia
+// ---------------------------------------------------------------------------
+
+/** FNV-1a de 32 bits: suficiente para detectar que el material cambió. */
+export function fingerprint(text) {
+    let hash = 0x811c9dc5;
+    const value = String(text || '');
+    for (let index = 0; index < value.length; index += 1) {
+        hash ^= value.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
 }

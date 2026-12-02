@@ -7,6 +7,7 @@
 import {
     buildIndex,
     transcriptOf,
+    fingerprint,
     chunkBlocks,
     buildChapterMessages,
     buildMergeMessages,
@@ -70,12 +71,26 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         return blocks;
     }
 
+    async function compactRange({ arcTitle, chapterNumber, chapterName, start, end, sourceCount }) {
+        const transcript = transcriptOf(getChat(), start, end);
+        if (!transcript.trim()) throw new Error('Ese rango no tiene texto que compactar');
+        return compactTranscript({ arcTitle, chapterNumber, chapterName, transcript, sourceCount });
+    }
+
     async function compactChapter(arcTitle, chapterNumber) {
-        const arc = index.arcs.find(item => item.title === arcTitle);
         const chapter = findChapter(arcTitle, chapterNumber);
-        if (!arc || !chapter) throw new Error('Capítulo no encontrado en el índice');
-        const transcript = transcriptOf(getChat(), chapter.start, chapter.end);
-        if (!transcript.trim()) throw new Error('Ese capítulo no tiene texto que compactar');
+        if (!chapter) throw new Error('Capítulo no encontrado en el índice');
+        return compactRange({
+            arcTitle,
+            chapterNumber,
+            chapterName: chapter.name,
+            start: chapter.start,
+            end: chapter.end,
+            sourceCount: chapter.count,
+        });
+    }
+
+    async function compactTranscript({ arcTitle, chapterNumber, chapterName, transcript, sourceCount }) {
 
         const budget = Math.max(2000, await getBudget());
         const blocks = await blocksOfTranscript(transcript);
@@ -89,7 +104,7 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
             partials.push(await llm(buildChapterMessages({
                 arcTitle,
                 chapterNumber,
-                chapterName: chapter.name,
+                chapterName,
                 partIndex: position,
                 partCount: chunks.length,
                 chunkText,
@@ -101,14 +116,15 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         if (partials.length > 1) {
             onLog('  uniendo parciales');
             summary = await llm(buildMergeMessages({
-                arcTitle, chapterNumber, chapterName: chapter.name, partials,
+                arcTitle, chapterNumber, chapterName, partials,
             }));
         }
 
-        const state = chapterState(arcTitle, chapterNumber, chapter.name, true);
+        const state = chapterState(arcTitle, chapterNumber, chapterName, true);
         state.summary = summary;
         state.updatedAt = Date.now();
-        state.sourceMessages = chapter.count;
+        state.sourceMessages = sourceCount || 0;
+        state.fingerprint = fingerprint(transcript);
         saveStore(store());
         onLog(`Cap. ${chapterNumber} compactado (${summary.length} chars)`, 'ok');
         return summary;
@@ -168,16 +184,25 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         return summary;
     }
 
-    /** Anclaje del último arco cerrado con resumen, si hay más de un arco en el chat. */
+    /**
+     * Anclaje del arco inmediatamente anterior. Solo ese: mirar más atrás
+     * inyectaría contexto de hace dos arcos como si fuera el anterior.
+     */
     function previousAnchor() {
         const arcs = index.arcs;
         if (arcs.length < 2) return null;
-        for (let position = arcs.length - 2; position >= 0; position -= 1) {
-            const state = arcState(arcs[position].title);
-            const anchor = state?.anchor || extractAnchor(state?.summary || '', 8000);
-            if (anchor) return { arcTitle: arcs[position].title, anchor };
-        }
-        return null;
+        const previous = arcs[arcs.length - 2];
+        const state = arcState(previous.title);
+        const anchor = state?.anchor || extractAnchor(state?.summary || '', 8000);
+        return anchor ? { arcTitle: previous.title, anchor } : null;
+    }
+
+    /** ¿El resumen guardado corresponde al texto actual del capítulo? */
+    function isStale(arcTitle, chapterNumber) {
+        const chapter = findChapter(arcTitle, chapterNumber);
+        const state = chapterState(arcTitle, chapterNumber);
+        if (!chapter || !state?.summary) return false;
+        return fingerprint(transcriptOf(getChat(), chapter.start, chapter.end)) !== state.fingerprint;
     }
 
     return {
@@ -187,7 +212,9 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         chapterState,
         findChapter,
         compactChapter,
+        compactRange,
         compactArc,
         previousAnchor,
+        isStale,
     };
 }
