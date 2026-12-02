@@ -1,0 +1,10 @@
+{
+  "name": "st-arc-compactor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Extensión de SillyTavern: índice de arcos y capítulos por cabeceras, compactación en resúmenes e inyección del anclaje del arco anterior.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

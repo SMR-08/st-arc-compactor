@@ -1,0 +1,73 @@
+<div id="arc_compactor_panel" class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header">
+        <b>Arc Compactor</b>
+        <div id="arc_compactor_status" class="status_text">inactivo</div>
+        <div class="inline-drawer-icon fa-solid fa-circle-chevron-down"></div>
+    </div>
+    <div class="inline-drawer-content">
+        <div class="arc_section">
+            <label class="checkbox_label"><input id="arc_compactor_enabled" type="checkbox"> Activo</label>
+            <small>Lee las cabeceras <code>[Arco: … | Cap. N: …]</code> del chat y compacta capítulos y arcos en resúmenes.</small>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <label class="checkbox_label"><input id="arc_compactor_header_rules" type="checkbox"> Inyectar reglas de cabecera</label>
+            <small>Si tu preset ya las trae, puedes apagarlo. Va en el bloque de sistema, no como mensaje.</small>
+            <label class="checkbox_label"><input id="arc_compactor_anchor" type="checkbox"> Inyectar anclaje del arco anterior</label>
+            <small>Se inyecta en el bloque de sistema (posición <code>IN_PROMPT</code>), delante del historial.</small>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <label>Perfil de conexión para compactar</label>
+            <input id="arc_compactor_profile" class="text_pole" type="text" placeholder="vacío = perfil activo">
+            <small>Id del perfil del Connection Manager. Vacío usa el activo.</small>
+
+            <div class="arc_grid">
+                <label>Contexto (tokens, 0 = leer del perfil)
+                    <input id="arc_compactor_context" class="text_pole" type="number" min="0" step="1000">
+                </label>
+                <label>Salida por pasada
+                    <input id="arc_compactor_output" class="text_pole" type="number" min="1000" step="500">
+                </label>
+                <label>Solapamiento (0-0.4)
+                    <input id="arc_compactor_overlap" class="text_pole" type="number" min="0" max="0.4" step="0.02">
+                </label>
+            </div>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <label class="checkbox_label"><input id="arc_compactor_tools" type="checkbox"> El modelo puede pedir cierres</label>
+            <label class="checkbox_label"><input id="arc_compactor_tools_auto" type="checkbox"> Ejecutarlos sin confirmar</label>
+            <small>Con el segundo apagado, la petición del modelo solo avisa y espera a que confirmes aquí.</small>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <div class="arc_row">
+                <b>Estructura del chat</b>
+                <button id="arc_compactor_refresh" class="menu_button">Reconstruir índice</button>
+            </div>
+            <div id="arc_compactor_tree" class="arc_tree"></div>
+            <div id="arc_compactor_warnings" class="arc_warnings"></div>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <b>Resumen</b>
+            <textarea id="arc_compactor_editor" class="text_pole arc_editor" rows="12" placeholder="Selecciona un capítulo y pulsa Ver, o compacta uno nuevo."></textarea>
+            <div class="arc_row">
+                <button id="arc_compactor_save" class="menu_button">Guardar cambios</button>
+                <button id="arc_compactor_reextract" class="menu_button">Rehacer resumen</button>
+            </div>
+        </div>
+
+        <hr>
+        <div class="arc_section">
+            <b>Registro</b>
+            <div id="arc_compactor_log" class="arc_log"></div>
+        </div>
+    </div>
+</div>

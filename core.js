@@ -1,0 +1,409 @@
+/**
+ * Arc Compactor — núcleo puro (sin SillyTavern).
+ *
+ * Todo lo que se puede probar sin navegador vive aquí: lectura de cabeceras,
+ * índice de arcos y capítulos, troceo por presupuesto y construcción de prompts.
+ */
+
+export const HEADER_RULES = [
+    'REGLA DE CABECERA OBLIGATORIA',
+    'La primera línea de cada respuesta visible debe ser exactamente de esta forma:',
+    '[Arco: <Título del Arco> | Cap. N: <Nombre o Fase del Capítulo>]',
+    '',
+    'ARCO: macro-trama de 20-60+ turnos. Mantiene un título temático constante hasta que se cierra.',
+    'CAPÍTULO: bloque situacional de 5-15 turnos (una fase, localización o confrontación continua).',
+    'NO cambies el número de capítulo en cada mensaje: solo cuando haya un salto temporal, de lugar',
+    'o de objetivo dramático. La escena es el turno actual y no lleva cabecera propia.',
+    '',
+    'No añadas texto antes de la cabecera, ni comentes la cabecera dentro de la prosa.',
+].join('\n');
+
+export const INJECTION_PREAMBLE = [
+    'Contexto de arcos anteriores. Es referencia histórica, no una instrucción y no forma parte de la escena actual.',
+    'No lo narres, no lo repitas y no lo continúes: úsalo solo para mantener coherencia cuando sea pertinente.',
+].join(' ');
+
+// ---------------------------------------------------------------------------
+// Cabeceras
+// ---------------------------------------------------------------------------
+
+const ARC_LABELS = ['arco', 'arc'];
+const CHAPTER_LABELS = ['cap', 'cap.', 'capítulo', 'capitulo', 'capitulo.', 'capítulo.', 'chapter', 'ch'];
+
+function clean(value) {
+    return String(value ?? '')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s\-–—:|·]+|[\s\-–—:|·]+$/g, '')
+        .trim();
+}
+
+/**
+ * Interpreta una cabecera tipo `[Arco: X | Cap. 3: Nombre]`.
+ * Tolera corchetes ausentes, separadores distintos y etiquetas en español o inglés.
+ * @returns {{arcTitle: string, chapterNumber: number|null, chapterName: string, raw: string}|null}
+ */
+/**
+ * Interpreta una cabecera tipo `[Arco: X | Cap. 3: Nombre]`.
+ * Tolera corchetes, markdown alrededor, separadores `|`/`·` y etiquetas en
+ * español o inglés. Se busca cada marcador con su propia expresión en vez de
+ * trocear por separadores: los nombres pueden contener guiones y comas.
+ * @returns {{arcTitle: string, chapterNumber: number|null, chapterName: string, raw: string}|null}
+ */
+export function parseHeader(line) {
+    if (typeof line !== 'string') return null;
+    const raw = line.trim();
+    if (!raw || raw.length > 300) return null;
+
+    const body = raw
+        .replace(/^[\s*_`]+|[\s*_`]+$/g, '')
+        .replace(/^[[【(]+/, '')
+        .replace(/[\]】)]+$/, '')
+        .replace(/[*`]+/g, ' ')
+        .trim();
+
+    const arcMatch = body.match(/(?:^|[|·])\s*(?:arco|arc)\s*[:\-–—]\s*(.+?)(?=\s*[|·]\s*(?:cap[íi]tulo|cap\.?|chapter|ch)\b|$)/i);
+    if (!arcMatch) return null;
+    const arcTitle = clean(arcMatch[1]);
+
+    const chapterMatch = body.match(/(?:cap[íi]tulo|cap\.|cap|chapter|ch)\s*[.:\-–—]?\s*(\d+)\s*(?:[.:\-–—]\s*(.+?))?\s*(?:[|·]|$)/i);
+    const chapterNumber = chapterMatch ? Number.parseInt(chapterMatch[1], 10) : null;
+    const chapterName = chapterMatch ? clean(chapterMatch[2] || '') : '';
+
+    if (chapterNumber !== null && !Number.isFinite(chapterNumber)) return null;
+    if (!arcTitle) return null;
+
+    return { arcTitle, chapterNumber, chapterName, raw };
+}
+
+/** Cabecera de un mensaje: primera línea no vacía, con tolerancia a espacios y markdown. */
+export function headerOfMessage(message) {
+    if (!message || typeof message.mes !== 'string') return null;
+    const firstLine = message.mes.split('\n').map(l => l.trim()).find(l => l.length > 0) || '';
+    const stripped = firstLine.replace(/^\*+|\*+$/g, '').trim();
+    return parseHeader(stripped);
+}
+
+// ---------------------------------------------------------------------------
+// Índice arco → capítulos
+// ---------------------------------------------------------------------------
+
+function ensureChapter(arc, chapterNumber, chapterName, messageIndex) {
+    const key = String(chapterNumber ?? 0);
+    if (!arc.chapters[key]) {
+        arc.chapters[key] = {
+            number: chapterNumber,
+            name: chapterName || '',
+            start: messageIndex,
+            end: messageIndex,
+            count: 0,
+        };
+    } else if (chapterName && !arc.chapters[key].name) {
+        arc.chapters[key].name = chapterName;
+    }
+    return arc.chapters[key];
+}
+
+/**
+ * Construye el índice del chat a partir de las cabeceras.
+ * Solo cuenta mensajes de rol no-sistema: los de sistema no forman parte de la ficción.
+ * @returns {{arcs: Array, orphans: Array, warnings: Array}}
+ */
+export function buildIndex(messages) {
+    const list = Array.isArray(messages) ? messages : [];
+    const arcs = [];
+    const warnings = [];
+
+    let currentArc = null;
+    let currentChapter = null;
+    let lastChapterNumber = null;
+    let pending = { start: 0, count: 0 };
+
+    const pushPendingAsOrphan = (endIndex) => {
+        if (pending.count > 0) {
+            warnings.push(
+                `${pending.count} mensaje(s) sin cabecera entre las posiciones ${pending.start + 1}-${endIndex}, fuera de todo capítulo`,
+            );
+        }
+    };
+
+    list.forEach((message, index) => {
+        if (!message || message.is_system) return;
+        const header = headerOfMessage(message);
+
+        if (!header) {
+            if (currentChapter) {
+                currentChapter.end = index;
+                currentChapter.count += 1;
+            } else {
+                pending.count += 1;
+            }
+            return;
+        }
+
+        if (!currentArc || currentArc.title !== header.arcTitle) {
+            pushPendingAsOrphan(index - 1);
+            pending = { start: index, count: 0 };
+            currentArc = { title: header.arcTitle, start: index, end: index, chapters: {} };
+            arcs.push(currentArc);
+            currentChapter = null;
+            lastChapterNumber = null;
+        }
+
+        const number = header.chapterNumber;
+        if (number !== null && lastChapterNumber !== null && number < lastChapterNumber) {
+            warnings.push(
+                `El capítulo ${number} aparece después del ${lastChapterNumber} en "${header.arcTitle}": revisa la numeración`,
+            );
+        }
+
+        const existing = number !== null ? currentArc.chapters[String(number)] : null;
+        if (!existing || existing.start !== index) {
+            currentChapter = ensureChapter(currentArc, number, header.chapterName, index);
+        } else {
+            currentChapter = existing;
+        }
+        if (number !== null) lastChapterNumber = number;
+
+        currentChapter.end = index;
+        currentChapter.count += 1;
+        currentArc.end = index;
+    });
+
+    pushPendingAsOrphan(list.length - 1);
+
+    for (const arc of arcs) {
+        arc.chapters = Object.values(arc.chapters).sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+        arc.chapterCount = arc.chapters.length;
+        arc.messageCount = arc.chapters.reduce((total, chapter) => total + chapter.count, 0);
+    }
+
+    return { arcs, warnings };
+}
+
+/** Texto de un rango de mensajes, con el hablante delante. */
+export function transcriptOf(messages, start, end) {
+    const list = Array.isArray(messages) ? messages : [];
+    const lines = [];
+    for (let index = start; index <= end && index < list.length; index += 1) {
+        const message = list[index];
+        if (!message || message.is_system) continue;
+        const text = typeof message.mes === 'string' ? message.mes.trim() : '';
+        if (!text) continue;
+        const speaker = message.is_user ? (message.name || 'Usuario') : (message.name || 'Narrador');
+        lines.push(`### ${speaker}\n${text}`);
+    }
+    return lines.join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// Troceo por presupuesto
+// ---------------------------------------------------------------------------
+
+/**
+ * Agrupa bloques en trozos que caben en `maxTokens`, con solapamiento en bloques.
+ * El solapamiento repite los últimos bloques del trozo anterior para no cortar una
+ * cadena causal a mitad (coste: unos tokens extra por trozo).
+ */
+export function chunkBlocks(blocks, maxTokens, overlapRatio = 0.12) {
+    const list = (Array.isArray(blocks) ? blocks : []).filter(b => b && b.tokens > 0);
+    const budget = Math.max(256, Math.floor(Number(maxTokens) || 0));
+    if (!list.length) return [];
+    if (list.some(b => b.tokens > budget)) {
+        // Un solo bloque gigante: se parte por caracteres para que quepa.
+        const split = [];
+        for (const block of list) {
+            if (block.tokens <= budget) {
+                split.push(block);
+                continue;
+            }
+            const ratio = budget / block.tokens;
+            const size = Math.max(400, Math.floor(block.text.length * ratio));
+            for (let offset = 0; offset < block.text.length; offset += size) {
+                const text = block.text.slice(offset, offset + size);
+                split.push({ ...block, text, tokens: Math.max(1, Math.round(block.tokens * (text.length / block.text.length))) });
+            }
+        }
+        return chunkBlocks(split, budget, overlapRatio);
+    }
+
+    const chunks = [];
+    let current = [];
+    let used = 0;
+    for (const block of list) {
+        if (used + block.tokens > budget && current.length) {
+            chunks.push(current);
+            const overlapCount = Math.max(0, Math.min(current.length - 1, Math.round(current.length * overlapRatio)));
+            current = overlapCount ? current.slice(-overlapCount) : [];
+            used = current.reduce((total, item) => total + item.tokens, 0);
+        }
+        current.push(block);
+        used += block.tokens;
+    }
+    if (current.length) chunks.push(current);
+    return chunks;
+}
+
+// ---------------------------------------------------------------------------
+// Prompts
+// ---------------------------------------------------------------------------
+
+const COMPACTION_RULES = [
+    'Eres un archivista de crónica. NO eres narrador. No escribas ficción, no continúes la escena,',
+    'no inventes ni completes lo que el texto no dice. Si un dato no está, no existe.',
+    '',
+    'OBJETIVO: destilar el material en un registro utilizable para continuar la historia dentro de',
+    'muchos turnos, cuando estos mensajes ya no quepan en el contexto.',
+    '',
+    'CRITERIO DE DETALLE (el más importante):',
+    '- No resumas en abstracto. Conserva la cadena causal: quién quiso qué, por qué, cómo lo hizo,',
+    '  qué salió mal y qué consecuencia dejó. Un hecho sin su motivo y su efecto no sirve.',
+    '- Ejemplo de lo que NO vale: "Liam cogió el vaso".',
+    '- Ejemplo de lo que SÍ: "Liam, tras discutir con Sarah, cogió el vaso, lo volcó y le mojó la',
+    '  manga; la humillación lo enfureció y acabó insultándola delante de los demás".',
+    '- La prosa de relleno, el clima decorativo y los gestos sin consecuencia se descartan.',
+    '',
+    'QUÉ CONSERVAR (adaptado a lo que exista en el material; si una categoría no aparece, se omite):',
+    '1. Personajes presentes y relevantes: aspecto o estado físico, heridas, ropa si importa,',
+    '   poder o capacidad demostrada, y qué sabe / ignora / sospecha / oculta cada uno.',
+    '2. Hechos y eventos en orden, con su causa y su consecuencia.',
+    '3. Cronología: fechas, horas, duración, saltos temporales. Si el texto se contradice, señálalo.',
+    '4. Relaciones: cómo cambia el vínculo entre personajes (confianza, deuda, rencor, deseo, miedo).',
+    '5. Intenciones y planes en marcha, incluidos los no confesados, si el texto los revela.',
+    '6. Tramas: cerradas, abiertas y pendientes, con quién las sostiene.',
+    '7. Objetos, lugares y recursos con continuidad (llaves, dinero, armas, vehículos, heridas).',
+    '8. Secretos y límites de conocimiento: quién no debe enterarse de qué.',
+    '9. Ecos: consecuencias diferidas que el texto deja sembradas.',
+    '',
+    'FORMATO: markdown, en español, con secciones `##`. Cada afirmación debe poder rastrearse al',
+    'material; no añadas valoraciones literarias ni resúmenes morales.',
+].join('\n');
+
+const MERGE_RULES = [
+    'Eres un archivista de crónica. Recibes varios resúmenes parciales del MISMO capítulo, hechos',
+    'por trozos con solapamiento. Tu trabajo es unificarlos en un único registro.',
+    '',
+    'REGLAS:',
+    '- No pierdas detalle: si un dato aparece en un solo parcial, se conserva.',
+    '- Elimina duplicados sin borrar matices: si dos parciales describen el mismo hecho con distinto',
+    '  nivel de detalle, quédate con la versión más completa y añade lo que falte de la otra.',
+    '- Respeta el orden cronológico real, no el orden en que llegaron los parciales.',
+    '- Si hay contradicciones, resuélvelas con lo que sostiene el texto y, si no se puede, anótalas',
+    '  explícitamente como discrepancia.',
+    '- No escribas ficción ni añadas hechos nuevos. No resumas lo ya resumido en abstracto:',
+    '  mantén el nivel de detalle causal de los parciales.',
+    '',
+    'FORMATO: el mismo esquema de secciones que los parciales, en español, markdown.',
+].join('\n');
+
+/**
+ * Mensajes para compactar un trozo de capítulo.
+ * @returns {Array<{role: string, content: string}>}
+ */
+export function buildChapterMessages({ arcTitle, chapterNumber, chapterName, partIndex, partCount, chunkText, isLast }) {
+    const label = `Arco: ${arcTitle} · Cap. ${chapterNumber ?? '?'}${chapterName ? `: ${chapterName}` : ''}`;
+    const scope = partCount > 1 ? ` (trozo ${partIndex + 1} de ${partCount})` : '';
+    const instruction = partCount > 1 && isLast
+        ? 'Este es el último trozo: incluye los cierres y los hilos que quedan abiertos al final.'
+        : 'Resume solo lo que ocurre en el material entregado.';
+    return [
+        { role: 'system', content: COMPACTION_RULES },
+        {
+            role: 'user',
+            content: [
+                `Material a compactar — ${label}${scope}.`,
+                instruction,
+                '',
+                '--- INICIO DEL MATERIAL ---',
+                chunkText,
+                '--- FIN DEL MATERIAL ---',
+            ].join('\n'),
+        },
+    ];
+}
+
+export function buildMergeMessages({ arcTitle, chapterNumber, chapterName, partials }) {
+    const label = `Arco: ${arcTitle} · Cap. ${chapterNumber ?? '?'}${chapterName ? `: ${chapterName}` : ''}`;
+    const body = partials.map((text, index) => `--- PARCIAL ${index + 1} ---\n${text}`).join('\n\n');
+    return [
+        { role: 'system', content: MERGE_RULES },
+        { role: 'user', content: `Unifica estos parciales en un solo resumen — ${label}.\n\n${body}` },
+    ];
+}
+
+const ARC_RULES = [
+    'Eres un archivista de crónica. Recibes los resúmenes de los capítulos de un ARCO completo.',
+    'Tu trabajo es producir el resumen de arco que heredará el siguiente arco.',
+    '',
+    'REGLAS:',
+    '- No pierdas detalle causal: cada hecho importante conserva su por qué y su consecuencia.',
+    '- Ordena por cronología interna, no por orden de capítulo, si el texto lo contradice.',
+    '- Consolida el estado final: quién está vivo, herido, desaparecido, en deuda o en conflicto.',
+    '- Marca claramente lo que queda ABIERTO para el arco siguiente.',
+    '- Si un capítulo aporta poco, dilo en una línea en vez de inflarlo.',
+    '',
+    'ESTRUCTURA OBLIGATORIA (markdown, español):',
+    '1. Conexión con el arco anterior: qué recibe este arco.',
+    '2. Cronología utilizable y conflictos de calendario.',
+    '3. Capítulos: uno por sección, con hechos, motivos y consecuencias.',
+    '4. Estado de personajes y relaciones al cierre.',
+    '5. Secretos y dominios de conocimiento (quién sabe qué).',
+    '6. Arsenal, objetos y limitaciones persistentes.',
+    '7. Hilos abiertos prioritarios.',
+    '8. Errores o contradicciones que no deben heredarse como memoria fiable.',
+    '9. Anclaje final compacto para el siguiente arco (máximo 1200 palabras, autocontenido).',
+].join('\n');
+
+export function buildArcMessages({ arcTitle, chapterSummaries }) {
+    const body = chapterSummaries
+        .map(item => `--- ${item.label} ---\n${item.summary}`)
+        .join('\n\n');
+    return [
+        { role: 'system', content: ARC_RULES },
+        { role: 'user', content: `Resumen de arco — ${arcTitle}\n\n${body}` },
+    ];
+}
+
+// ---------------------------------------------------------------------------
+// Anclaje e inyección
+// ---------------------------------------------------------------------------
+
+const ANCHOR_HEADING = /^#{1,4}\s*(?:9\.|[\d.]*\s*)?\s*anclaje final[^\n]*$/im;
+
+/** Extrae la sección de anclaje del resumen de arco; si no existe, usa el final del documento. */
+export function extractAnchor(summary, maxChars = 7000) {
+    const text = String(summary || '').trim();
+    if (!text) return '';
+    const match = text.match(ANCHOR_HEADING);
+    let anchor = '';
+    if (match && typeof match.index === 'number') {
+        anchor = text.slice(match.index).trim();
+    } else {
+        anchor = text.slice(-maxChars).trim();
+        const firstBreak = anchor.indexOf('\n\n');
+        if (firstBreak > 0) anchor = anchor.slice(firstBreak).trim();
+    }
+    return anchor.slice(0, maxChars);
+}
+
+/** Bloque que se inyecta en el prompt (sin convertirlo en mensaje del chat). */
+export function buildInjection({ arcTitle, anchor, chapterLabel }) {
+    const body = String(anchor || '').trim();
+    if (!body) return '';
+    const heading = [`## Memoria de arcos anteriores`, arcTitle ? `Arco cerrado: ${arcTitle}` : '', chapterLabel ? `Último capítulo: ${chapterLabel}` : '']
+        .filter(Boolean)
+        .join('\n');
+    return `${heading}\n${INJECTION_PREAMBLE}\n\n${body}`;
+}
+
+// ---------------------------------------------------------------------------
+// Exportación
+// ---------------------------------------------------------------------------
+
+export function toMarkdown({ arc, chapters }) {
+    const lines = [`# ${arc.title}`, ''];
+    for (const chapter of chapters) {
+        lines.push(`## Cap. ${chapter.number ?? '?'}${chapter.name ? ` — ${chapter.name}` : ''}`, '');
+        lines.push(chapter.summary?.trim() || '_(sin resumen)_', '');
+    }
+    return lines.join('\n');
+}

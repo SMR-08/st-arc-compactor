@@ -1,0 +1,114 @@
+#arc_compactor_panel .arc_section {
+    margin: 6px 0 10px;
+}
+
+#arc_compactor_panel .arc_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+#arc_compactor_panel .arc_grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+#arc_compactor_panel .arc_grid label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85em;
+    gap: 2px;
+}
+
+#arc_compactor_panel .arc_tree {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    padding: 6px;
+    font-size: 0.9em;
+}
+
+#arc_compactor_panel .arc_block {
+    margin-bottom: 8px;
+}
+
+#arc_compactor_panel .arc_block summary {
+    cursor: pointer;
+    padding: 2px 0;
+}
+
+#arc_compactor_panel .arc_chapter_row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0 2px 14px;
+}
+
+#arc_compactor_panel .arc_chapter_label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .arc_chapter_label.arc_done {
+    color: var(--SmartThemeQuoteColor, #8fd);
+}
+
+#arc_compactor_panel .arc_arc_actions {
+    display: flex;
+    gap: 6px;
+    padding: 4px 0 2px 14px;
+}
+
+#arc_compactor_panel .arc_mini {
+    padding: 1px 8px;
+    font-size: 0.85em;
+    width: auto;
+    min-width: 0;
+}
+
+#arc_compactor_panel .arc_warnings {
+    margin-top: 6px;
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+#arc_compactor_panel .arc_warning {
+    color: var(--SmartThemeEmColor, #f0b35a);
+}
+
+#arc_compactor_panel .arc_editor {
+    font-family: var(--monoFontFamily, monospace);
+    font-size: 0.85em;
+    width: 100%;
+    resize: vertical;
+}
+
+#arc_compactor_panel .arc_log {
+    max-height: 160px;
+    overflow-y: auto;
+    font-family: var(--monoFontFamily, monospace);
+    font-size: 0.8em;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    padding: 6px;
+    opacity: 0.9;
+}
+
+#arc_compactor_panel .arc_log_error {
+    color: #ff8080;
+}
+
+#arc_compactor_panel .arc_log_warn {
+    color: #f0b35a;
+}
+
+#arc_compactor_panel .arc_log_ok {
+    color: #8fd18f;
+}

@@ -1,0 +1,110 @@
+# Arc Compactor (SillyTavern)
+
+Extensión para chats de rol largos organizados por **arcos y capítulos**. Lee las
+cabeceras que escribe el modelo, compacta capítulos y arcos en resúmenes detallados
+y mantiene el contexto heredado sin ensuciar el chat.
+
+## Qué resuelve
+
+En un RP largo el modelo olvida los primeros arcos. Meter el historial completo en
+cada turno no cabe; meter un resumen como mensaje contamina la memoria (otras
+extensiones lo indexan como si fuera ficción nueva). Esta extensión:
+
+- indexa el chat por sus cabeceras `[Arco: … | Cap. N: …]`;
+- compacta un capítulo en un resumen rico (cadena causal, no sinopsis);
+- compacta un arco entero usando sus resúmenes de capítulo;
+- inyecta el **anclaje del arco anterior** en el bloque de sistema, delante del
+  historial y sin crear ningún mensaje.
+
+## Cómo funciona la inyección
+
+`setExtensionPrompt(..., IN_PROMPT, 0, false, SYSTEM)`. En SillyTavern eso añade un
+mensaje de sistema al bloque de contexto, **antes** del historial
+(`public/scripts/openai.js:1440-1452`). Consecuencias:
+
+- el modelo lo ve como contexto estable, no como la última instrucción (no "pisa");
+- no entra en el array `chat`, así que el retain de otras extensiones (Hindsight,
+  por ejemplo) no lo reindexa ni lo confunde con ficción.
+
+La inyección va precedida de un encuadre: *"Contexto de arcos anteriores… referencia,
+no narración; no lo repitas"*.
+
+## Instalación
+
+Copia la carpeta en `data/default-user/extensions/st-arc-compactor` y recarga
+SillyTavern. El panel aparece en *Extensiones* → **Arc Compactor**.
+
+Requisitos: SillyTavern con Connection Manager activo (para poder llamar al LLM de
+compactación con un perfil). No requiere backend propio.
+
+## Uso
+
+1. El modelo escribe la cabecera al inicio de cada respuesta (la extensión puede
+   inyectar la regla si tu preset no la trae).
+2. Cuando termina un capítulo, pulsa **Compactar** en su fila. El resumen se guarda
+   en el chat y se puede **Ver**, editar, **Guardar** o **Rehacer**.
+3. Al cerrar un arco, **Cerrar arco** compacta todos sus capítulos y genera la
+   sección *Anclaje final compacto*. Ese anclaje se inyecta automáticamente cuando
+   empieza el arco siguiente.
+4. **Exportar .md** descarga el arco con sus capítulos y resúmenes.
+
+Si el capítulo o el arco no caben en la ventana del modelo, el trabajo se trocea:
+capítulos con solapamiento entre trozos y una pasada final de unión; arcos en lotes
+de capítulos más un repaso final.
+
+### Cierres por el modelo
+
+Con *"El modelo puede pedir cierres"* activo, el LLM dispone de las herramientas
+`arc_close_chapter` y `arc_close_arc`. Por defecto solo **avisan** y esperan tu
+confirmación en el panel; con *"Ejecutarlos sin confirmar"* se ejecutan solos.
+
+## Ajustes
+
+| Ajuste | Por defecto | Qué hace |
+|---|---|---|
+| Activo | sí | Interruptor general de índice e inyección |
+| Inyectar reglas de cabecera | sí | Añade la regla del formato de cabecera (útil si tu preset no la trae) |
+| Inyectar anclaje del arco anterior | sí | Publica el anclaje del último arco cerrado |
+| Perfil de conexión | vacío (activo) | Id del perfil del Connection Manager para compactar |
+| Contexto | 0 (leer del perfil) | Ventana del modelo; 0 intenta leerla del perfil |
+| Salida por pasada | 6000 | Tokens máximos por llamada de compactación |
+| Solapamiento | 0.12 | Fracción de bloques repetidos entre trozos de un capítulo |
+
+## Almacenamiento
+
+Todo vive en `chatMetadata.arcCompactor` del chat actual:
+
+```json
+{
+  "version": 1,
+  "arcs": {
+    "Título del arco": {
+      "chapters": { "3": { "number": 3, "name": "…", "summary": "…", "updatedAt": 0 } },
+      "summary": "…",
+      "anchor": "## 9. Anclaje final compacto…"
+    }
+  }
+}
+```
+
+Se borra con el chat: exporta los `.md` que quieras conservar.
+
+## Pruebas
+
+```bash
+node --test tests/*.test.js
+```
+
+- `tests/core.test.js`: cabeceras (formato del preset y variantes), índice, troceo,
+  anclaje, inyección, prompts y exportación.
+- `tests/st-sim.test.js`: simulador del comportamiento de SillyTavern que usa la
+  extensión — `IN_PROMPT` antes del historial, `IN_CHAT` con profundidad dentro del
+  historial, inyección fuera del array `chat`, flujo de herramientas con y sin
+  confirmación, y compactación completa con un LLM falso.
+
+## Límites conocidos
+
+- La cabecera la escribe el modelo: si la omite, ese mensaje cuenta como parte del
+  capítulo anterior. El panel lo avisa con advertencias en vez de inventar datos.
+- Los resúmenes de capítulo no se inyectan por defecto; se consultan a mano.
+- Sin Connection Manager no hay compactación (no se hace HTTP propio).
