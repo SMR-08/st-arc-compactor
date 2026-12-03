@@ -50,6 +50,16 @@
                 <b>Estructura del chat</b>
                 <button id="arc_compactor_refresh" class="menu_button">Reconstruir índice</button>
             </div>
+            <div class="arc_row">
+                <button id="arc_compactor_export_json" class="menu_button">Exportar JSON</button>
+                <button id="arc_compactor_import_json" class="menu_button">Importar JSON</button>
+                <select id="arc_compactor_import_mode" class="text_pole arc_import_mode">
+                    <option value="merge">Combinar</option>
+                    <option value="replace">Reemplazar</option>
+                </select>
+                <input id="arc_compactor_import_file" type="file" accept="application/json,.json" hidden>
+            </div>
+            <small>Los resúmenes viven dentro del chat; exporta si vas a borrarlo o ramificarlo.</small>
             <div id="arc_compactor_tree" class="arc_tree"></div>
             <div id="arc_compactor_warnings" class="arc_warnings"></div>
         </div>

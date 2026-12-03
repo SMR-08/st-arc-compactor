@@ -424,3 +424,56 @@ export function fingerprint(text) {
     }
     return hash.toString(16).padStart(8, '0');
 }
+
+// ---------------------------------------------------------------------------
+// Exportación e importación del almacén del chat
+// ---------------------------------------------------------------------------
+
+/** Valida y normaliza el JSON exportado por la extensión. */
+export function parseStoreJson(text) {
+    let data;
+    try {
+        data = JSON.parse(String(text || ''));
+    } catch {
+        throw new Error('El archivo no es JSON válido');
+    }
+    if (!data || typeof data !== 'object' || !data.arcs || typeof data.arcs !== 'object') {
+        throw new Error('Formato no reconocido: falta el objeto "arcs"');
+    }
+    return {
+        version: Number(data.version) || 1,
+        arcs: data.arcs,
+        declared: data.declared ?? null,
+    };
+}
+
+/**
+ * Combina dos almacenes. En modo `merge` gana el capítulo con `updatedAt` más
+ * reciente; en modo `replace` se usa el importado tal cual.
+ */
+export function mergeStores(base, incoming, mode = 'merge') {
+    if (mode === 'replace') return incoming;
+    const result = { version: base?.version || 1, arcs: {}, declared: base?.declared ?? null };
+    for (const [title, arc] of Object.entries(base?.arcs || {})) {
+        result.arcs[title] = { ...arc, chapters: { ...(arc.chapters || {}) } };
+    }
+    for (const [title, arc] of Object.entries(incoming?.arcs || {})) {
+        const target = result.arcs[title];
+        if (!target) {
+            result.arcs[title] = { ...arc, chapters: { ...(arc.chapters || {}) } };
+            continue;
+        }
+        for (const [number, chapter] of Object.entries(arc.chapters || {})) {
+            const current = target.chapters[number];
+            if (!current || (chapter.updatedAt || 0) >= (current.updatedAt || 0)) {
+                target.chapters[number] = chapter;
+            }
+        }
+        if ((arc.updatedAt || 0) >= (target.updatedAt || 0) && arc.summary) {
+            target.summary = arc.summary;
+            target.anchor = arc.anchor || target.anchor;
+            target.updatedAt = arc.updatedAt;
+        }
+    }
+    return result;
+}

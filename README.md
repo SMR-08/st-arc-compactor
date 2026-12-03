@@ -87,7 +87,16 @@ Todo vive en `chatMetadata.arcCompactor` del chat actual:
 }
 ```
 
-Se borra con el chat: exporta los `.md` que quieras conservar.
+Los datos viven **dentro del fichero del chat** (primera línea `chat_metadata` del `.jsonl`), así
+que no se mezclan entre chats y **desaparecen al borrar el chat**. ST conserva copias en
+`data/default-user/backups/`, que sí mantienen los resúmenes.
+
+Por eso hay dos exportaciones:
+
+- **Exportar .md** por arco: para leerlos fuera.
+- **Exportar JSON** del almacén completo del chat, y **Importar JSON** con dos modos:
+  *Combinar* (gana el capítulo con `updatedAt` más reciente) o *Reemplazar*. Sirve para conservar
+  los resúmenes al borrar un chat, llevarlos a una rama o moverlos de instalación.
 
 ## Pruebas
 

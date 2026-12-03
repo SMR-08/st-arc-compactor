@@ -16,7 +16,7 @@ import {
     extension_prompt_roles,
 } from '../../../../script.js';
 import { extension_settings, getContext, saveMetadataDebounced } from '../../../extensions.js';
-import { HEADER_RULES, buildInjection, toMarkdown } from './core.js';
+import { HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores } from './core.js';
 import { createCompactor, emptyStore } from './compactor.js';
 
 const MODULE = 'arc_compactor';
@@ -473,6 +473,42 @@ function bindUi() {
             saveSettingsDebounced();
         });
     }
+
+    document.querySelector('#arc_compactor_export_json')?.addEventListener('click', () => {
+        const data = JSON.stringify(metaStore(), null, 2);
+        const blob = new Blob([data], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `arc-compactor-${(ctx().chatMetadata?.file_name || 'chat')}.json`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        log('Almacén exportado a JSON', 'ok');
+    });
+
+    document.querySelector('#arc_compactor_import_json')?.addEventListener('click', async () => {
+        const input = document.getElementById('arc_compactor_import_file');
+        input?.click();
+    });
+
+    document.querySelector('#arc_compactor_import_file')?.addEventListener('change', async function () {
+        const file = this.files?.[0];
+        if (!file) return;
+        try {
+            const incoming = parseStoreJson(await file.text());
+            const mode = document.getElementById('arc_compactor_import_mode')?.value === 'replace' ? 'replace' : 'merge';
+            const merged = mergeStores(metaStore(), incoming, mode);
+            ctx().chatMetadata[META_KEY] = merged;
+            saveMetadataDebounced();
+            refresh();
+            refreshInjection();
+            log(`Importado (${mode}): ${Object.keys(incoming.arcs).length} arco(s)`, 'ok');
+        } catch (error) {
+            log(`Importación fallida: ${error?.message || error}`, 'error');
+        } finally {
+            this.value = '';
+        }
+    });
 
     document.querySelector('#arc_compactor_refresh')?.addEventListener('click', () => {
         refresh();

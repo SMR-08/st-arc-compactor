@@ -12,6 +12,8 @@ import {
     buildArcMessages,
     buildMergeMessages,
     toMarkdown,
+    parseStoreJson,
+    mergeStores,
     HEADER_RULES,
     INJECTION_PREAMBLE,
 } from '../core.js';
@@ -170,4 +172,38 @@ test('Exportación markdown conserva capítulos y resúmenes', () => {
 test('Reglas de cabecera: mantienen el contrato del preset', () => {
     assert.ok(HEADER_RULES.includes('[Arco: <Título del Arco> | Cap. N: <Nombre o Fase del Capítulo>]'));
     assert.ok(HEADER_RULES.includes('NO cambies el número de capítulo en cada mensaje'));
+});
+
+test('Import/export: valida el JSON y rechaza lo que no es un almacén', () => {
+    const store = { version: 1, arcs: { A: { chapters: {} } }, declared: null };
+    const parsed = parseStoreJson(JSON.stringify(store));
+    assert.deepEqual(Object.keys(parsed.arcs), ['A']);
+    assert.throws(() => parseStoreJson('no json'), /JSON válido/);
+    assert.throws(() => parseStoreJson('{"foo":1}'), /falta el objeto "arcs"/);
+});
+
+test('Import/export: combinar gana el capítulo más reciente, reemplazar sustituye', () => {
+    const base = {
+        version: 1,
+        arcs: { A: { updatedAt: 10, summary: 'viejo', anchor: 'a', chapters: { 1: { number: 1, summary: 'c1 viejo', updatedAt: 10 } } } },
+    };
+    const incoming = {
+        version: 1,
+        arcs: {
+            A: { updatedAt: 20, summary: 'nuevo', anchor: 'b', chapters: { 1: { number: 1, summary: 'c1 nuevo', updatedAt: 20 }, 2: { number: 2, summary: 'c2', updatedAt: 5 } } },
+            B: { updatedAt: 1, chapters: {} },
+        },
+    };
+    const merged = mergeStores(base, incoming, 'merge');
+    assert.equal(merged.arcs.A.chapters[1].summary, 'c1 nuevo');
+    assert.equal(merged.arcs.A.chapters[2].summary, 'c2');
+    assert.equal(merged.arcs.A.summary, 'nuevo');
+    assert.equal(merged.arcs.B !== undefined, true);
+
+    const older = { version: 1, arcs: { A: { updatedAt: 1, summary: 'antiguo', chapters: { 1: { number: 1, summary: 'x', updatedAt: 1 } } } } };
+    assert.equal(mergeStores(base, older, 'merge').arcs.A.chapters[1].summary, 'c1 viejo');
+
+    const replaced = mergeStores(base, incoming, 'replace');
+    assert.deepEqual(Object.keys(replaced.arcs), ['A', 'B']);
+    assert.equal(replaced.arcs.A.chapters[2].summary, 'c2');
 });
