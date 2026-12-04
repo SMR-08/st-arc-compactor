@@ -15,6 +15,7 @@ import {
     parseStoreJson,
     mergeStores,
     isChapterClosed,
+    indexSignature,
     normalizeBaseUrl,
     parseModelsResponse,
     HEADER_RULES,
@@ -349,4 +350,19 @@ test('Cabecera: capítulo decimal (`18.5`) para intermedios', () => {
     assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [18, 18.5, 19]);
     assert.equal(index.arcs[0].chapters[1].count, 2);
     assert.equal(index.warnings.length, 0, 'sin huecos ni repeticiones');
+});
+
+test('Firma del índice: cambia al ocultar un mensaje o al ignorar un capítulo', () => {
+    const base = [msg('[Arco: X | Cap. 1: A]'), msg('escena'), msg('[Arco: X | Cap. 2: B]')];
+    const hidden = [base[0], { ...base[1], is_system: true }, base[2]];
+    assert.notEqual(indexSignature(base, null), indexSignature(hidden, null));
+
+    const overrides = { ignored: ['X::2'], moves: [] };
+    assert.notEqual(indexSignature(base, null), indexSignature(base, overrides));
+    assert.equal(indexSignature(base, null), indexSignature(base, { ignored: [], moves: [] }));
+
+    // El índice real ignora lo oculto: el capítulo pierde ese mensaje.
+    const index = buildIndex(hidden);
+    assert.equal(index.arcs[0].chapters[0].count, 1);
+    assert.equal(index.coverage.total, 2);
 });

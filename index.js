@@ -19,7 +19,7 @@ import {
 import { extension_settings, getContext, saveMetadataDebounced } from '../../../extensions.js';
 import {
     HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores, isChapterClosed,
-    normalizeBaseUrl, parseModelsResponse,
+    normalizeBaseUrl, parseModelsResponse, indexSignature,
 } from './core.js';
 import { createCompactor, emptyStore } from './compactor.js';
 
@@ -263,8 +263,9 @@ function compactorInstance() {
 function refresh() {
     const instance = compactorInstance();
     const chat = ctx().chat || [];
-    const last = chat[chat.length - 1]?.mes || '';
-    const key = `${chat.length}|${last.length}|${last.slice(-64)}`;
+    // La firma incluye ocultos y ajustes: ocultar un OOC no cambia ni la longitud
+    // del chat ni el último mensaje, y antes eso dejaba el índice congelado.
+    const key = indexSignature(chat, instance.overrides());
     if (key !== indexCacheKey) {
         indexCacheKey = key;
         instance.refresh();

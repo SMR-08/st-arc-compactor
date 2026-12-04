@@ -266,6 +266,21 @@ export function buildIndex(messages) {
     return { arcs, orphans, warnings, coverage: { total, chapters, orphans: orphanCount } };
 }
 
+/**
+ * Firma barata del estado del que depende el índice. Incluye los mensajes ocultos
+ * y los ajustes manuales: ocultar un OOC o ignorar un capítulo no cambia ni la
+ * longitud del chat ni el último mensaje, y sin esto el índice no se reconstruía.
+ */
+export function indexSignature(messages, overrides = null) {
+    const list = Array.isArray(messages) ? messages : [];
+    let hidden = 0;
+    for (const message of list) if (message && message.is_system) hidden += 1;
+    const last = list[list.length - 1]?.mes || '';
+    const ignored = overrides?.ignored?.length ?? 0;
+    const moves = overrides?.moves?.length ?? 0;
+    return `${list.length}|${hidden}|${ignored}|${moves}|${last.length}|${last.slice(-64)}`;
+}
+
 /** Texto de un rango de mensajes, con el hablante delante. */
 export function transcriptOf(messages, start, end) {
     const list = Array.isArray(messages) ? messages : [];
