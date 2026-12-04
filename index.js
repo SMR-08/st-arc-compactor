@@ -424,6 +424,9 @@ function miniButton(label, onClick) {
     const button = document.createElement('button');
     button.className = 'menu_button arc_mini';
     button.textContent = label;
+    // El árbol se re-renderiza tras cada capítulo: sin esto los botones nuevos salen
+    // activos en mitad de una tanda aunque el panel esté ocupado.
+    button.disabled = busy;
     button.addEventListener('click', onClick);
     return button;
 }
