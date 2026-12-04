@@ -54,6 +54,10 @@ if (!/const profileId = settings\.llmProfileId \|\| activeProfileId\(\)/.test(js
     problems.push('la compactación no resuelve el perfil activo: daría "Profile not found (ID: undefined)"');
 }
 if (!js.includes('showArcSummary')) problems.push('el resumen del arco no se puede ver');
+if (/let context = null/.test(js)) {
+    problems.push('ctx() cachea el contexto: ST reasigna chat/chatMetadata al abrir chat y se pierden los guardados');
+}
+if (!js.includes('c.saveMetadata()')) problems.push('el guardado del almacén no es inmediato');
 for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
     if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
 }

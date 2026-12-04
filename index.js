@@ -45,16 +45,20 @@ const DEFAULTS = {
     toolsAuto: false,
 };
 
-let context = null;
 let settings = null;
 let compactor = null;
 let busy = false;
 let lastChapterKey = '';
 let indexCacheKey = '';
 
+/**
+ * Contexto de SillyTavern, SIN cachear. Al abrir un chat, ST REASIGNA `chat` y
+ * `chat_metadata` (`chat_metadata = chatHeader?.chat_metadata ?? {}`), así que
+ * guardar el contexto de la primera llamada deja el almacén apuntando a un objeto
+ * huérfano: los resúmenes se escribían ahí y el guardado persistía metadatos vacíos.
+ */
 function ctx() {
-    if (!context) context = getContext();
-    return context;
+    return getContext();
 }
 
 function settingsStore() {
@@ -253,7 +257,16 @@ function compactorInstance() {
         compactor = createCompactor({
             getChat: () => ctx().chat || [],
             getStore: () => metaStore(),
-            saveStore: () => saveMetadataDebounced(),
+            // Guardado inmediato: el debounced puede perderse si se recarga o se cambia
+            // de chat en la ventana de espera.
+            saveStore: () => {
+                const c = ctx();
+                if (typeof c.saveMetadata === 'function') {
+                    Promise.resolve(c.saveMetadata()).catch(error => console.error('[ArcCompactor] guardado', error));
+                    return;
+                }
+                saveMetadataDebounced();
+            },
             llm,
             countTokens,
             getBudget: budget,
