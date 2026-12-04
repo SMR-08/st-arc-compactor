@@ -50,6 +50,9 @@ for (const id of ['arc_compactor_source', 'arc_compactor_profile', 'arc_compacto
 }
 if (!js.includes('discoverProfileModels')) problems.push('sin descubrimiento de modelos por perfil');
 if (!js.includes('label.title =')) problems.push('el nombre del capítulo no lleva tooltip nativo');
+if (!/const profileId = settings\.llmProfileId \|\| activeProfileId\(\)/.test(js)) {
+    problems.push('la compactación no resuelve el perfil activo: daría "Profile not found (ID: undefined)"');
+}
 for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
     if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
 }

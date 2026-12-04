@@ -156,12 +156,18 @@ function llm(messages) {
     const c = ctx();
     const service = c.ConnectionManagerRequestService;
     if (!service?.sendRequest) return Promise.reject(new Error('Connection Manager no disponible'));
+    // Valor vacío = "perfil activo del chat". Hay que resolverlo: sendRequest(undefined)
+    // revienta con "Profile not found (ID: undefined)".
+    const profileId = settings.llmProfileId || activeProfileId();
+    if (!profileId) {
+        return Promise.reject(new Error('No hay perfil de conexión: elige uno en el panel o usa un endpoint propio'));
+    }
     const maxTokens = Number(settings.outputTokens) || 6000;
     const override = settings.llmModel ? { model: settings.llmModel } : {};
     // includePreset/includeInstruct en false: el preset del chat (Director de juego)
     // convertiría el resumen en narración. Aquí solo manda nuestro prompt.
     return service.sendRequest(
-        settings.llmProfileId || undefined,
+        profileId,
         messages,
         maxTokens,
         { stream: false, includePreset: false, includeInstruct: false },
@@ -228,7 +234,8 @@ async function discoverEndpointModels() {
 
 async function budget() {
     let contextSize = Number(settings.contextTokens) || 0;
-    if (!contextSize) {
+    // En modo endpoint el presupuesto sale del campo de contexto, no del perfil.
+    if (!contextSize && settings.llmSource !== 'endpoint') {
         try {
             const profileId = settings.llmProfileId || activeProfileId();
             const profile = profileId ? ctx().ConnectionManagerRequestService?.getProfile?.(profileId) : null;
