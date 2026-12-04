@@ -335,3 +335,18 @@ test('Transcripción: no arrastra bloques de herramientas ni OOC', () => {
     assert.ok(!/OOC/.test(text));
     assert.ok(/la escena/.test(text));
 });
+
+test('Cabecera: capítulo decimal (`18.5`) para intermedios', () => {
+    const h = parseHeader('[Arco: X | Cap. 18.5: Intermisión — El Plan: Fase 1]');
+    assert.equal(h.chapterNumber, 18.5);
+    assert.equal(h.chapterName, 'Intermisión — El Plan: Fase 1');
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 18: Dieciocho]'),
+        msg('[Arco: X | Cap. 18.5: Intermisión]'),
+        msg('escena'),
+        msg('[Arco: X | Cap. 19: Diecinueve]'),
+    ]);
+    assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [18, 18.5, 19]);
+    assert.equal(index.arcs[0].chapters[1].count, 2);
+    assert.equal(index.warnings.length, 0, 'sin huecos ni repeticiones');
+});

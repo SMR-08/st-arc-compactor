@@ -71,9 +71,10 @@ export function parseHeader(line) {
     // no un arco llamado "X | Intermisión: Y" (lo que partía un arco en varios falsos).
     const arcTitle = clean(arcMatch[1].split(/[|·]/)[0]);
 
-    const chapterMatch = body.match(/(?:cap[íi]tulo|cap\.|cap|chapter|ch)\s*[.:\-–—]?\s*(\d+)\s*(?:[.:\-–—]\s*(.+?))?\s*(?:[|·]|$)/i);
+    // Acepta decimales (`Cap. 18.5`) para intermedios y paréntesis numerados.
+    const chapterMatch = body.match(/(?:cap[íi]tulo|cap\.|cap|chapter|ch)\s*[.:\-–—]?\s*(\d+(?:[.,]\d+)?)\s*(?:[.:\-–—]\s*(.+?))?\s*(?:[|·]|$)/i);
     const interludeMatch = body.match(/(?:intermisi[óo]n|intermission|interludio|interlude)\s*[:\-–—]\s*(.+?)\s*(?:[|·]|$)/i);
-    const chapterNumber = chapterMatch ? Number.parseInt(chapterMatch[1], 10) : null;
+    const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1].replace(',', '.')) : null;
     const chapterName = chapterMatch
         ? clean(chapterMatch[2] || '')
         : (interludeMatch ? `Intermisión — ${clean(interludeMatch[1])}` : '');
