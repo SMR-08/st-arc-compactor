@@ -256,6 +256,22 @@ function renderTree() {
 
         const actions = document.createElement('div');
         actions.className = 'arc_arc_actions';
+        const pending = arc.chapters.filter(chapter => !instance.chapterState(arc.title, chapter.number)?.summary);
+        if (pending.length) {
+            actions.appendChild(miniButton(`Compactar pendientes (${pending.length})`, () => runExclusive(
+                `Compactando ${pending.length} capítulo(s) pendientes…`,
+                async () => {
+                    for (const chapter of pending) {
+                        log(`Cap. ${chapter.number}: pendiente → compactando`);
+                        await instance.compactChapter(arc.title, chapter.number);
+                        refresh();
+                    }
+                    log(`Arco "${arc.title}": ${pending.length} capítulo(s) al día`, 'ok');
+                    refresh();
+                    refreshInjection();
+                },
+            )));
+        }
         actions.appendChild(miniButton('Cerrar arco', () => runExclusive(`Compactando arco "${arc.title}"…`, async () => {
             await instance.compactArc(arc.title);
             refresh();
