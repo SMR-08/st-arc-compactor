@@ -4,6 +4,15 @@ Extensión para chats de rol largos organizados por **arcos y capítulos**. Lee 
 cabeceras que escribe el modelo, compacta capítulos y arcos en resúmenes detallados
 y mantiene el contexto heredado sin ensuciar el chat.
 
+## Índice manual
+
+- **Mensajes ocultos**: `/hide` en SillyTavern marca el mensaje como `is_system`, y el índice y el
+  transcript ya saltan los `is_system`. Ocultar es la forma limpia de sacar un OOC del alcance.
+- **Ignorar capítulo / arco**: lo saca del árbol y de los pendientes sin tocar el chat.
+- **Mover capítulo**: lo reasigna a otro arco (el chat no se modifica; solo cambia el agrupado).
+- **Deshacer ajustes del índice**: revierte ignorados y movimientos.
+- El nombre del capítulo se corta con puntos suspensivos; el `title` nativo muestra el completo.
+
 ## Qué resuelve
 
 En un RP largo el modelo olvida los primeros arcos. Meter el historial completo en

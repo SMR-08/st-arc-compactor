@@ -18,14 +18,64 @@ import {
 export const STORE_VERSION = 1;
 
 export function emptyStore() {
-    return { version: STORE_VERSION, arcs: {}, declared: null };
+    return { version: STORE_VERSION, arcs: {}, declared: null, overrides: { ignored: [], moves: [] } };
+}
+
+/** Referencia estable de un capítulo para los ajustes manuales del índice. */
+export function chapterRef(title, number) {
+    return `${String(title || '').trim()}::${String(number ?? 'null')}`;
 }
 
 export function createCompactor({ getChat, getStore, saveStore, llm, countTokens, getBudget, onLog = () => {} }) {
     let index = { arcs: [], warnings: [] };
 
     function store() {
-        return getStore() || emptyStore();
+        const data = getStore() || emptyStore();
+        if (!data.overrides || typeof data.overrides !== 'object') data.overrides = {};
+        if (!Array.isArray(data.overrides.ignored)) data.overrides.ignored = [];
+        if (!Array.isArray(data.overrides.moves)) data.overrides.moves = [];
+        return data;
+    }
+
+    /**
+     * Ajustes manuales sobre el índice: capítulos o arcos ignorados y capítulos
+     * movidos de arco. Se aplican al índice reconstruido, así que el chat no se toca.
+     */
+    function applyOverrides(raw) {
+        const { ignored, moves } = store().overrides;
+        if (!ignored.length && !moves.length) return raw;
+
+        const arcs = raw.arcs.map(arc => ({ ...arc, chapters: [...arc.chapters] }));
+
+        for (const move of moves) {
+            const source = arcs.find(arc => arc.title === move.from);
+            if (!source) continue;
+            const at = source.chapters.findIndex(chapter => String(chapter.number) === String(move.number));
+            if (at < 0) continue;
+            const [chapter] = source.chapters.splice(at, 1);
+            let target = arcs.find(arc => arc.title === move.to);
+            if (!target) {
+                target = { title: move.to, start: chapter.start, end: chapter.end, chapters: [], chapterCount: 0, messageCount: 0 };
+                arcs.push(target);
+            }
+            target.chapters.push(chapter);
+            target.chapters.sort((a, b) => a.start - b.start);
+            target.start = Math.min(target.start, chapter.start);
+            target.end = Math.max(target.end, chapter.end);
+        }
+
+        const hiddenArcs = new Set(ignored.filter(ref => ref.startsWith('arc::')).map(ref => ref.slice(5)));
+        const hiddenChapters = new Set(ignored.filter(ref => !ref.startsWith('arc::')));
+        const visible = [];
+        for (const arc of arcs) {
+            if (hiddenArcs.has(arc.title)) continue;
+            arc.chapters = arc.chapters.filter(chapter => !hiddenChapters.has(chapterRef(arc.title, chapter.number)));
+            if (!arc.chapters.length) continue;
+            arc.chapterCount = arc.chapters.length;
+            arc.messageCount = arc.chapters.reduce((total, chapter) => total + chapter.count, 0);
+            visible.push(arc);
+        }
+        return { ...raw, arcs: visible };
     }
 
     function arcState(title, create = false) {
@@ -51,8 +101,49 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
     }
 
     function refresh() {
-        index = buildIndex(getChat());
+        index = applyOverrides(buildIndex(getChat()));
         return index;
+    }
+
+    function ignoreChapter(title, number) {
+        const ref = chapterRef(title, number);
+        const { ignored } = store().overrides;
+        if (!ignored.includes(ref)) {
+            ignored.push(ref);
+            saveStore();
+        }
+        refresh();
+    }
+
+    function ignoreArc(title) {
+        const ref = `arc::${String(title || '').trim()}`;
+        const { ignored } = store().overrides;
+        if (!ignored.includes(ref)) {
+            ignored.push(ref);
+            saveStore();
+        }
+        refresh();
+    }
+
+    function moveChapter(from, number, to) {
+        const target = String(to || '').trim();
+        if (!target || target === from) return false;
+        store().overrides.moves.push({ from, number, to: target });
+        saveStore();
+        refresh();
+        return true;
+    }
+
+    function restoreIndex() {
+        const data = store();
+        data.overrides = { ignored: [], moves: [] };
+        saveStore();
+        refresh();
+        return data.overrides;
+    }
+
+    function overrides() {
+        return store().overrides;
     }
 
     function findChapter(title, number) {
@@ -208,6 +299,11 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
     return {
         refresh,
         get index() { return index; },
+        ignoreChapter,
+        ignoreArc,
+        moveChapter,
+        restoreIndex,
+        overrides,
         arcState,
         chapterState,
         findChapter,

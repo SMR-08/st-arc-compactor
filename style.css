@@ -106,13 +106,19 @@
 
 #arc_compactor_panel .arc_chapter_row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 2px 0 2px 14px;
 }
 
+#arc_compactor_panel .arc_modal_select {
+    width: 100%;
+    margin: 6px 0 2px;
+}
+
 #arc_compactor_panel .arc_chapter_label {
-    flex: 1 1 auto;
+    flex: 1 1 200px;
     min-width: 0; /* sin esto un nombre largo empuja los botones fuera de la fila */
     overflow: hidden;
     text-overflow: ellipsis;

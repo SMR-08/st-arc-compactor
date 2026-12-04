@@ -343,6 +343,54 @@ function confirmAction(title, message) {
     });
 }
 
+/** Elige el arco destino de un capítulo. Devuelve el título o null si se cancela. */
+function pickArc(currentTitle) {
+    return new Promise(resolve => {
+        const titles = compactorInstance().index.arcs.map(arc => arc.title).filter(title => title !== currentTitle);
+        if (!titles.length) {
+            log('Solo hay un arco en el chat: no hay a dónde moverlo', 'warn');
+            resolve(null);
+            return;
+        }
+        const overlay = document.createElement('div');
+        overlay.className = 'arc_modal_overlay';
+        overlay.innerHTML = `
+            <div class="arc_modal" role="dialog" aria-modal="true" aria-labelledby="arc_modal_title">
+                <div class="arc_modal_title" id="arc_modal_title">Mover capítulo</div>
+                <div class="arc_modal_message">¿A qué arco?</div>
+                <select class="text_pole arc_modal_select"></select>
+                <div class="arc_modal_actions">
+                    <button class="menu_button arc_modal_yes">Mover</button>
+                    <button class="menu_button arc_modal_no">Cancelar</button>
+                </div>
+            </div>`;
+        const select = overlay.querySelector('.arc_modal_select');
+        for (const title of titles) {
+            const option = document.createElement('option');
+            option.value = title;
+            option.textContent = title;   // textContent: el título lo escribe el modelo
+            select.appendChild(option);
+        }
+
+        const close = (value) => {
+            document.removeEventListener('keydown', onKey, true);
+            overlay.remove();
+            resolve(value);
+        };
+        const onKey = (event) => {
+            if (event.key === 'Escape') close(null);
+            if (event.key === 'Enter') close(select.value || null);
+        };
+
+        overlay.querySelector('.arc_modal_yes').addEventListener('click', () => close(select.value || null));
+        overlay.querySelector('.arc_modal_no').addEventListener('click', () => close(null));
+        overlay.addEventListener('click', (event) => { if (event.target === overlay) close(null); });
+        document.addEventListener('keydown', onKey, true);
+        document.body.appendChild(overlay);
+        select.focus();
+    });
+}
+
 function inProgressWarning(chapterLabel, next) {
     return confirmAction(
         'Capítulo en curso',
@@ -370,6 +418,8 @@ function chapterLine(arcTitle, chapter) {
     label.className = state?.summary ? 'arc_chapter_label arc_done' : 'arc_chapter_label';
     label.textContent = `Cap. ${chapter.number ?? '?'}${chapter.name ? ` — ${chapter.name}` : ''} · ${chapter.count} msgs`
         + (stale ? ' · obsoleto' : '');
+    // El nombre se corta con puntos suspensivos; el navegador lo enseña entero al pasar el ratón.
+    label.title = `Cap. ${chapter.number ?? '?'}${chapter.name ? ` — ${chapter.name}` : ''}\n${chapter.count} mensajes (${chapter.start + 1}-${chapter.end + 1})`;
     if (stale) label.classList.add('arc_stale');
     row.appendChild(label);
 
@@ -388,6 +438,26 @@ function chapterLine(arcTitle, chapter) {
     if (state?.summary) {
         row.appendChild(miniButton('Ver', () => showSummary(arcTitle, chapter.number)));
     }
+
+    row.appendChild(miniButton('Mover', async () => {
+        const target = await pickArc(arcTitle);
+        if (!target) return;
+        instance.moveChapter(arcTitle, chapter.number, target);
+        log(`Cap. ${chapter.number}: movido a "${target}"`);
+        refresh();
+    }));
+
+    row.appendChild(miniButton('Ignorar', async () => {
+        const ok = await confirmAction(
+            'Ignorar capítulo',
+            `El capítulo ${chapter.number} "${chapter.name}" dejará de contar como pendiente y no se compactará. `
+            + 'No borra nada del chat.',
+        );
+        if (!ok) return;
+        instance.ignoreChapter(arcTitle, chapter.number);
+        log(`Cap. ${chapter.number}: ignorado en el índice`);
+        refresh();
+    }));
     return row;
 }
 
@@ -397,6 +467,19 @@ function renderTree() {
     host.innerHTML = '';
     const instance = compactorInstance();
     const arcs = instance.index.arcs;
+
+    const fixes = instance.overrides();
+    if (fixes.ignored.length || fixes.moves.length) {
+        const count = fixes.ignored.length + fixes.moves.length;
+        const undo = document.createElement('div');
+        undo.className = 'arc_arc_actions';
+        undo.appendChild(miniButton(`Deshacer ajustes del índice (${count})`, () => {
+            instance.restoreIndex();
+            log('Índice restaurado: sin capítulos ignorados ni movidos');
+            refresh();
+        }));
+        host.appendChild(undo);
+    }
 
     if (!arcs.length) {
         host.innerHTML = '<small>Sin cabeceras en este chat todavía.</small>';
@@ -458,6 +541,16 @@ function renderTree() {
             });
         }));
         actions.appendChild(miniButton('Exportar .md', () => exportArc(arc.title)));
+        actions.appendChild(miniButton('Ignorar arco', async () => {
+            const ok = await confirmAction(
+                'Ignorar arco',
+                `"${arc.title}" saldrá del índice: sus capítulos no contarán ni se compactarán. No borra nada del chat.`,
+            );
+            if (!ok) return;
+            instance.ignoreArc(arc.title);
+            log(`Arco "${arc.title}": ignorado en el índice`);
+            refresh();
+        }));
         details.appendChild(actions);
 
         host.appendChild(details);

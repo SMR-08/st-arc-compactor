@@ -271,3 +271,31 @@ test('ST sim: compactRange no exige que el rango esté en el índice', async () 
     assert.ok(summary.includes('RESUMEN PARCIAL'));
     assert.equal(host.compactor.chapterState('Suelto', 0).sourceMessages, 0);
 });
+
+test('Índice manual: ignorar capítulo, ignorar arco y mover capítulo', () => {
+    const host = makeHost([
+        m('[Arco: Uno | Cap. 1: A]'),
+        m('escena uno'),
+        m('[Arco: Uno | Cap. 2: B]'),
+        m('escena dos'),
+        m('[Arco: Dos | Cap. 3: C]'),
+        m('escena tres'),
+    ]);
+    host.compactor.refresh();
+    assert.equal(host.compactor.index.arcs.length, 2);
+
+    host.compactor.ignoreChapter('Uno', 1);
+    assert.deepEqual(host.compactor.index.arcs[0].chapters.map(c => c.number), [2]);
+    assert.equal(host.compactor.index.arcs[0].chapterCount, 1);
+
+    host.compactor.moveChapter('Dos', 3, 'Uno');
+    const uno = host.compactor.index.arcs.find(a => a.title === 'Uno');
+    assert.deepEqual(uno.chapters.map(c => c.number), [2, 3]);
+    assert.equal(host.compactor.index.arcs.length, 1, 'el arco vacío desaparece');
+
+    host.compactor.ignoreArc('Uno');
+    assert.equal(host.compactor.index.arcs.length, 0);
+
+    host.compactor.restoreIndex();
+    assert.equal(host.compactor.index.arcs.length, 2, 'deshacer devuelve el índice original');
+});

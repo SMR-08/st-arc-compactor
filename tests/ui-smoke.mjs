@@ -49,6 +49,10 @@ for (const id of ['arc_compactor_source', 'arc_compactor_profile', 'arc_compacto
     if (!htmlIds.has(id)) problems.push(`falta el control ${id}`);
 }
 if (!js.includes('discoverProfileModels')) problems.push('sin descubrimiento de modelos por perfil');
+if (!js.includes('label.title =')) problems.push('el nombre del capítulo no lleva tooltip nativo');
+for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
+    if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
+}
 if (!/<select id="arc_compactor_model"/.test(html)) problems.push('el modelo debe ser un desplegable, no un campo de texto');
 if (!js.includes('/api/backends/chat-completions/status')) problems.push('el descubrimiento no usa el backend de ST');
 if (!js.includes('includePreset: false')) problems.push('la compactación heredaría el preset del chat');
