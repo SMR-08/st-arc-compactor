@@ -43,6 +43,14 @@ if (!js.includes("event.key === 'Escape'")) problems.push('el modal no se cierra
 
 // 4. Guardarraíl: los botones de compactación deben consultar isChapterClosed.
 if (!js.includes('isChapterClosed')) problems.push('no se usa isChapterClosed: falta el guardarraíl');
+
+// 4b. Selector de motor: perfiles, modelo descubierto y endpoint propio.
+for (const id of ['arc_compactor_source', 'arc_compactor_profile', 'arc_compactor_model', 'arc_compactor_discover_profile', 'arc_compactor_endpoint_url', 'arc_compactor_endpoint_key', 'arc_compactor_discover', 'arc_compactor_endpoint_model']) {
+    if (!htmlIds.has(id)) problems.push(`falta el control ${id}`);
+}
+if (!js.includes('discoverProfileModels')) problems.push('sin descubrimiento de modelos por perfil');
+if (!js.includes('/api/backends/chat-completions/status')) problems.push('el descubrimiento no usa el backend de ST');
+if (!js.includes('includePreset: false')) problems.push('la compactación heredaría el preset del chat');
 if (!js.includes('inProgressWarning')) problems.push('no hay aviso para el capítulo en curso');
 if (!/isChapterClosed\(instance\.index, arc\.title, chapter\.number\)\)/.test(js)) {
     problems.push('"pendientes" no filtra por capítulos cerrados');

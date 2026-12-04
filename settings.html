@@ -20,9 +20,34 @@
 
         <hr>
         <div class="arc_section">
-            <label>Perfil de conexión para compactar</label>
-            <input id="arc_compactor_profile" class="text_pole" type="text" placeholder="vacío = perfil activo">
-            <small>Id del perfil del Connection Manager. Vacío usa el activo.</small>
+            <label>Motor de compactación</label>
+            <select id="arc_compactor_source" class="text_pole">
+                <option value="profile">Perfil del Connection Manager</option>
+                <option value="endpoint">Endpoint propio</option>
+            </select>
+
+            <div id="arc_compactor_source_profile">
+                <label>Perfil</label>
+                <select id="arc_compactor_profile" class="text_pole"></select>
+                <div class="arc_row arc_row_start arc_model_row">
+                    <input id="arc_compactor_model" class="text_pole" type="text" placeholder="modelo del perfil" list="arc_compactor_model_list" autocomplete="off">
+                    <datalist id="arc_compactor_model_list"></datalist>
+                    <button id="arc_compactor_discover_profile" class="menu_button">Descubrir modelos</button>
+                </div>
+                <small>El modelo se rellena con el del perfil y puedes cambiarlo. El resumen no hereda el preset del chat.</small>
+            </div>
+
+            <div id="arc_compactor_source_endpoint" hidden>
+                <label>URL base</label>
+                <input id="arc_compactor_endpoint_url" class="text_pole" type="text" placeholder="https://api.ejemplo.com/v1">
+                <label>API key</label>
+                <input id="arc_compactor_endpoint_key" class="text_pole" type="password" placeholder="sk-...">
+                <div class="arc_row arc_row_start">
+                    <button id="arc_compactor_discover" class="menu_button">Descubrir modelos</button>
+                    <select id="arc_compactor_endpoint_model" class="text_pole arc_endpoint_model"></select>
+                </div>
+                <small>Se llama a <code>/chat/completions</code> y <code>/models</code> de esa URL. La clave vive en los ajustes de la extensión, en este navegador.</small>
+            </div>
 
             <div class="arc_grid">
                 <label>Contexto (tokens, 0 = leer del perfil)

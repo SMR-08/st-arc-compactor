@@ -498,3 +498,26 @@ export function isChapterClosed(index, arcTitle, chapterNumber) {
     if (position < chapters.length - 1) return true;
     return arcPosition < arcs.length - 1;
 }
+
+// ---------------------------------------------------------------------------
+// Motor de compactación
+// ---------------------------------------------------------------------------
+
+/** Normaliza una URL base de API: sin barras finales y sin /chat/completions. */
+export function normalizeBaseUrl(url) {
+    return String(url || '')
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/\/chat\/completions$/, '');
+}
+
+/** Lista de modelos a partir de una respuesta estilo OpenAI (o de una lista simple). */
+export function parseModelsResponse(payload) {
+    const items = Array.isArray(payload) ? payload : (payload?.data ?? payload?.models ?? []);
+    const ids = [];
+    for (const item of Array.isArray(items) ? items : []) {
+        const id = typeof item === 'string' ? item : (item?.id ?? item?.name ?? '');
+        if (id && !ids.includes(id)) ids.push(String(id));
+    }
+    return ids.sort((a, b) => a.localeCompare(b));
+}

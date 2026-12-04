@@ -73,7 +73,10 @@ confirmación en el panel; con *"Ejecutarlos sin confirmar"* se ejecutan solos.
 | Activo | sí | Interruptor general de índice e inyección |
 | Inyectar reglas de cabecera | sí | Añade la regla del formato de cabecera (útil si tu preset no la trae) |
 | Inyectar anclaje del arco anterior | sí | Publica el anclaje del último arco cerrado |
-| Perfil de conexión | vacío (activo) | Id del perfil del Connection Manager para compactar |
+| Motor | Perfil | *Perfil del Connection Manager* o *Endpoint propio* (URL + API key) |
+| Perfil | activo | Perfil con el que se compacta; el desplegable lista los del Connection Manager |
+| Modelo | el del perfil | Se rellena solo y se puede cambiar; **Descubrir modelos** trae la lista real |
+| Endpoint | vacío | URL base y API key para un endpoint propio; **Descubrir modelos** llama a `/models` |
 | Contexto | 0 (leer del perfil) | Ventana del modelo; 0 intenta leerla del perfil |
 | Salida por pasada | 6000 | Tokens máximos por llamada de compactación |
 | Solapamiento | 0.12 | Fracción de bloques repetidos entre trozos de un capítulo |

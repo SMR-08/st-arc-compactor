@@ -14,9 +14,13 @@ import {
     setExtensionPrompt,
     extension_prompt_types,
     extension_prompt_roles,
+    getRequestHeaders,
 } from '../../../../script.js';
 import { extension_settings, getContext, saveMetadataDebounced } from '../../../extensions.js';
-import { HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores, isChapterClosed } from './core.js';
+import {
+    HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores, isChapterClosed,
+    normalizeBaseUrl, parseModelsResponse,
+} from './core.js';
 import { createCompactor, emptyStore } from './compactor.js';
 
 const MODULE = 'arc_compactor';
@@ -28,7 +32,12 @@ const DEFAULTS = {
     enabled: true,
     injectHeaderRules: true,
     injectAnchor: true,
+    llmSource: 'profile',
     llmProfileId: '',
+    llmModel: '',
+    endpointUrl: '',
+    endpointKey: '',
+    endpointModel: '',
     contextTokens: 0,
     outputTokens: 6000,
     overlapRatio: 0.12,
@@ -108,25 +117,123 @@ function countTokens(text) {
     return Promise.resolve(Math.ceil(String(text || '').length / 4));
 }
 
+function pickText(result) {
+    const text = typeof result === 'string' ? result : (result?.content ?? result?.text ?? '');
+    if (!text || !String(text).trim()) throw new Error('El modelo devolvió una respuesta vacía');
+    return String(text).trim();
+}
+
+/** Compactación contra un endpoint propio (OpenAI compatible), sin preset del chat. */
+async function callEndpoint(messages) {
+    const base = normalizeBaseUrl(settings.endpointUrl);
+    if (!base) throw new Error('Falta la URL del endpoint');
+    if (!settings.endpointModel) throw new Error('Falta el modelo del endpoint');
+    const headers = { 'Content-Type': 'application/json' };
+    if (settings.endpointKey) headers.Authorization = `Bearer ${settings.endpointKey}`;
+    const response = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            model: settings.endpointModel,
+            messages,
+            max_tokens: Number(settings.outputTokens) || 6000,
+            temperature: 0.3,
+            stream: false,
+        }),
+        signal: AbortSignal.timeout(600000),
+    });
+    if (!response.ok) {
+        const detail = (await response.text()).slice(0, 200);
+        throw new Error(`Endpoint ${response.status}: ${detail}`);
+    }
+    const data = await response.json();
+    return pickText(data?.choices?.[0]?.message ?? data);
+}
+
 function llm(messages) {
+    if (settings.llmSource === 'endpoint') return callEndpoint(messages);
+
     const c = ctx();
     const service = c.ConnectionManagerRequestService;
     if (!service?.sendRequest) return Promise.reject(new Error('Connection Manager no disponible'));
     const maxTokens = Number(settings.outputTokens) || 6000;
-    return service.sendRequest(settings.llmProfileId || undefined, messages, maxTokens, { stream: false })
-        .then(result => {
-            const text = typeof result === 'string' ? result : (result?.content ?? result?.text ?? '');
-            if (!text || !String(text).trim()) throw new Error('El modelo devolvió una respuesta vacía');
-            return String(text).trim();
-        });
+    const override = settings.llmModel ? { model: settings.llmModel } : {};
+    // includePreset/includeInstruct en false: el preset del chat (Director de juego)
+    // convertiría el resumen en narración. Aquí solo manda nuestro prompt.
+    return service.sendRequest(
+        settings.llmProfileId || undefined,
+        messages,
+        maxTokens,
+        { stream: false, includePreset: false, includeInstruct: false },
+        override,
+    ).then(pickText);
+}
+
+/** Perfiles del Connection Manager disponibles. */
+function listProfiles() {
+    try {
+        return (extension_settings.connectionManager?.profiles ?? []).map(profile => ({
+            id: profile.id,
+            label: `${profile.name || profile.id}${profile.model ? ` · ${profile.model}` : ''}`,
+            model: profile.model || '',
+        }));
+    } catch {
+        return [];
+    }
+}
+
+function activeProfileId() {
+    return extension_settings.connectionManager?.selectedProfile || '';
+}
+
+/**
+ * Modelos de un perfil del Connection Manager. La petición va al backend de
+ * SillyTavern, que resuelve la API key desde su almacén de secretos: la clave
+ * no pasa por esta extensión.
+ */
+async function discoverProfileModels(profileId) {
+    const profile = profileId ? ctx().ConnectionManagerRequestService?.getProfile(profileId) : null;
+    if (!profile) throw new Error('No hay perfil seleccionado');
+    const body = {
+        chat_completion_source: profile.api,
+        secret_id: profile['secret-id'],
+        custom_url: profile['api-url'],
+        reverse_proxy: profile['api-url'],
+    };
+    const response = await fetch('/api/backends/chat-completions/status', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`SillyTavern respondió ${response.status}`);
+    const payload = await response.json();
+    if (payload?.error) throw new Error(payload?.message || 'El proveedor no devolvió modelos');
+    const models = parseModelsResponse(payload);
+    if (!models.length) throw new Error('El proveedor no devolvió modelos');
+    return models;
+}
+
+/** Modelos del endpoint propio, para el desplegable. */
+async function discoverEndpointModels() {
+    const base = normalizeBaseUrl(settings.endpointUrl);
+    if (!base) throw new Error('Escribe primero la URL del endpoint');
+    const headers = {};
+    if (settings.endpointKey) headers.Authorization = `Bearer ${settings.endpointKey}`;
+    const response = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error(`El endpoint respondió ${response.status}`);
+    const models = parseModelsResponse(await response.json());
+    if (!models.length) throw new Error('El endpoint no devolvió modelos');
+    return models;
 }
 
 async function budget() {
     let contextSize = Number(settings.contextTokens) || 0;
     if (!contextSize) {
         try {
-            const profile = ctx().ConnectionManagerRequestService?.getProfile?.(settings.llmProfileId || undefined);
-            contextSize = Number(profile?.context) || 0;
+            const profileId = settings.llmProfileId || activeProfileId();
+            const profile = profileId ? ctx().ConnectionManagerRequestService?.getProfile?.(profileId) : null;
+            const preset = profile?.preset ? extension_settings.presets?.[profile.preset] : null;
+            contextSize = Number(profile?.context) || Number(preset?.openai_max_context) || 0;
         } catch { /* perfil no disponible: se usa el contexto manual */ }
     }
     const output = Number(settings.outputTokens) || 6000;
@@ -554,12 +661,140 @@ function bindUi() {
     bindNumber('#arc_compactor_output', 'outputTokens');
     bindNumber('#arc_compactor_overlap', 'overlapRatio');
 
-    const profile = document.querySelector('#arc_compactor_profile');
-    if (profile) {
-        profile.value = settings.llmProfileId || '';
-        profile.addEventListener('change', function () {
-            settings.llmProfileId = String(this.value || '').trim();
+    const source = document.querySelector('#arc_compactor_source');
+    const profileSelect = document.querySelector('#arc_compactor_profile');
+    const modelInput = document.querySelector('#arc_compactor_model');
+    const endpointUrl = document.querySelector('#arc_compactor_endpoint_url');
+    const endpointKey = document.querySelector('#arc_compactor_endpoint_key');
+    const endpointModel = document.querySelector('#arc_compactor_endpoint_model');
+
+    const renderSources = () => {
+        const isEndpoint = settings.llmSource === 'endpoint';
+        document.querySelector('#arc_compactor_source_profile')?.toggleAttribute('hidden', isEndpoint);
+        document.querySelector('#arc_compactor_source_endpoint')?.toggleAttribute('hidden', !isEndpoint);
+    };
+
+    const renderProfiles = () => {
+        if (!profileSelect) return;
+        const profiles = listProfiles();
+        profileSelect.innerHTML = '';
+        const auto = document.createElement('option');
+        auto.value = '';
+        auto.textContent = 'Perfil activo del chat';
+        profileSelect.appendChild(auto);
+        for (const profile of profiles) {
+            const option = document.createElement('option');
+            option.value = profile.id;
+            option.textContent = profile.label;
+            profileSelect.appendChild(option);
+        }
+        profileSelect.value = settings.llmProfileId || '';
+        if (!settings.llmModel && modelInput) {
+            const current = profiles.find(item => item.id === (settings.llmProfileId || activeProfileId()));
+            modelInput.value = current?.model || '';
+        }
+    };
+
+    const modelList = document.querySelector('#arc_compactor_model_list');
+    const renderProfileModels = (models, selected) => {
+        if (!modelList) return;
+        modelList.innerHTML = '';
+        for (const id of models) {
+            const option = document.createElement('option');
+            option.value = id;
+            modelList.appendChild(option);
+        }
+        if (selected && modelInput) modelInput.value = selected;
+    };
+    renderProfileModels(parseModelsResponse(settings.profileModels || []), settings.llmModel || '');
+
+    if (source) {
+        source.value = settings.llmSource || 'profile';
+        source.addEventListener('change', function () {
+            settings.llmSource = this.value === 'endpoint' ? 'endpoint' : 'profile';
             saveSettingsDebounced();
+            renderSources();
+        });
+    }
+    renderSources();
+
+    if (profileSelect) {
+        renderProfiles();
+        profileSelect.addEventListener('change', function () {
+            settings.llmProfileId = String(this.value || '');
+            const current = listProfiles().find(item => item.id === settings.llmProfileId);
+            settings.llmModel = current?.model || '';
+            if (modelInput) modelInput.value = settings.llmModel;
+            saveSettingsDebounced();
+            log(settings.llmModel ? `Modelo: ${settings.llmModel}` : 'Modelo del perfil activo');
+        });
+    }
+
+    if (modelInput) {
+        modelInput.value = settings.llmModel || '';
+        modelInput.addEventListener('change', function () {
+            settings.llmModel = String(this.value || '').trim();
+            saveSettingsDebounced();
+        });
+
+        document.querySelector('#arc_compactor_discover_profile')?.addEventListener('click', () => {
+            runExclusive('Descubriendo modelos del perfil…', async () => {
+                const models = await discoverProfileModels(settings.llmProfileId || activeProfileId());
+                settings.profileModels = models;
+                saveSettingsDebounced();
+                renderProfileModels(models, settings.llmModel);
+                log(`${models.length} modelo(s) en el perfil`, 'ok');
+            });
+        });
+    }
+
+    if (endpointUrl) {
+        endpointUrl.value = settings.endpointUrl || '';
+        endpointUrl.addEventListener('change', function () {
+            settings.endpointUrl = String(this.value || '').trim();
+            saveSettingsDebounced();
+        });
+    }
+    if (endpointKey) {
+        endpointKey.value = settings.endpointKey || '';
+        endpointKey.addEventListener('change', function () {
+            settings.endpointKey = String(this.value || '').trim();
+            saveSettingsDebounced();
+        });
+    }
+    if (endpointModel) {
+        const fillModels = (models, selected) => {
+            endpointModel.innerHTML = '';
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = models.length ? '— elige modelo —' : '— pulsa Descubrir —';
+            endpointModel.appendChild(placeholder);
+            for (const id of models) {
+                const option = document.createElement('option');
+                option.value = id;
+                option.textContent = id;
+                endpointModel.appendChild(option);
+            }
+            endpointModel.value = selected || '';
+        };
+        fillModels(parseModelsResponse(settings.endpointModels || []), settings.endpointModel);
+        endpointModel.addEventListener('change', function () {
+            settings.endpointModel = String(this.value || '');
+            saveSettingsDebounced();
+        });
+
+        document.querySelector('#arc_compactor_discover')?.addEventListener('click', () => {
+            runExclusive('Descubriendo modelos…', async () => {
+                const models = await discoverEndpointModels();
+                settings.endpointModels = models;
+                saveSettingsDebounced();
+                fillModels(models, settings.endpointModel || models[0]);
+                if (!settings.endpointModel) {
+                    settings.endpointModel = models[0];
+                    saveSettingsDebounced();
+                }
+                log(`${models.length} modelo(s) en el endpoint`, 'ok');
+            });
         });
     }
 

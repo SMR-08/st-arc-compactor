@@ -15,6 +15,8 @@ import {
     parseStoreJson,
     mergeStores,
     isChapterClosed,
+    normalizeBaseUrl,
+    parseModelsResponse,
     HEADER_RULES,
     INJECTION_PREAMBLE,
 } from '../core.js';
@@ -222,4 +224,20 @@ test('Capítulo cerrado: solo cuando hay material posterior', () => {
     assert.equal(isChapterClosed(index, 'Tres', 1), false, 'arco inexistente');
     assert.equal(isChapterClosed({ arcs: [] }, 'Uno', 1), false);
     assert.equal(isChapterClosed(null, 'Uno', 1), false);
+});
+
+test('Motor: normaliza la URL base y evita duplicar /chat/completions', () => {
+    assert.equal(normalizeBaseUrl('https://api.x.com/v1/'), 'https://api.x.com/v1');
+    assert.equal(normalizeBaseUrl('https://api.x.com/v1/chat/completions'), 'https://api.x.com/v1');
+    assert.equal(normalizeBaseUrl('  https://api.x.com/v1  '), 'https://api.x.com/v1');
+    assert.equal(normalizeBaseUrl(''), '');
+    assert.equal(normalizeBaseUrl(null), '');
+});
+
+test('Motor: lista de modelos desde respuesta OpenAI, lista simple o vacía', () => {
+    assert.deepEqual(parseModelsResponse({ data: [{ id: 'b' }, { id: 'a' }, { id: 'a' }] }), ['a', 'b']);
+    assert.deepEqual(parseModelsResponse(['z', 'y']), ['y', 'z']);
+    assert.deepEqual(parseModelsResponse({ models: [{ name: 'm1' }] }), ['m1']);
+    assert.deepEqual(parseModelsResponse({}), []);
+    assert.deepEqual(parseModelsResponse(null), []);
 });

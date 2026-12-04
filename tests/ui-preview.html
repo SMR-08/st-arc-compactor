@@ -1,28 +1,309 @@
-<!doctype html>
-<html><head><meta charset="utf-8"><title>Arc Compactor — revisión de UI</title>
-<style>
-  body { background:#141418; color:#e6e6e6; font-family: system-ui, sans-serif; padding:20px; }
-  .st-fake { max-width: 620px; background:#1b1b20; padding:14px; border-radius:10px; border:1px solid #333; }
-  #arc_compactor_panel { border:1px solid #333; border-radius:8px; overflow:hidden; }
-  #arc_compactor_panel .inline-drawer-header { display:flex; align-items:center; gap:10px; padding:8px 10px; background:#22222a; cursor:pointer; }
-  #arc_compactor_panel .inline-drawer-header b { flex:1; }
-  #arc_compactor_panel .status_text { font-size:.8em; opacity:.7; }
-  #arc_compactor_panel .inline-drawer-content { display:block; padding:10px; }
-  #arc_compactor_panel small { display:block; opacity:.7; font-size:.82em; margin-top:2px; }
-  #arc_compactor_panel .text_pole, #arc_compactor_panel textarea { width:100%; box-sizing:border-box; background:#111; color:#ddd; border:1px solid #3a3a44; border-radius:4px; padding:4px 6px; }
-  #arc_compactor_panel .menu_button { background:#2c2c36; color:#ddd; border:1px solid #3a3a44; border-radius:5px; padding:3px 10px; cursor:pointer; font-size:.85em; }
-  #arc_compactor_panel .checkbox_label { display:block; margin:2px 0; }
-  hr { border:none; border-top:1px solid #2e2e36; margin:10px 0; }
-  .arc_demo_tree { font-size:.9em; }
-  .arc_demo_tree .arc_block { margin-bottom:8px; }
-  .arc_demo_tree .arc_chapter_row { display:flex; gap:6px; align-items:center; padding:2px 0 2px 14px; }
-  .arc_demo_tree .arc_chapter_label { flex:1; }
-  .arc_demo_tree .arc_chapter_label.arc_done { color:#8fd; }
-  .arc_demo_tree .arc_chapter_label.arc_stale { color:#f0b35a; }
-</style>
-<link rel="stylesheet" href="../style.css">
-</head><body>
-<div class="st-fake"><div id="arc_compactor_panel" class="inline-drawer">
+<!doctype html><html><head><meta charset="utf-8"><style>body{background:#141418;color:#e6e6e6;font-family:system-ui;padding:20px;max-width:640px}#arc_compactor_panel .inline-drawer-header{display:flex;gap:10px;padding:8px;background:#22222a}#arc_compactor_panel .inline-drawer-content{display:block;padding:10px}.text_pole,select,input{background:#111;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:4px 6px;width:100%;box-sizing:border-box}.menu_button{background:#2c2c36;color:#ddd;border:1px solid #3a3a44;border-radius:5px;padding:3px 10px}#arc_compactor_panel .arc_section {
+    margin: 6px 0 10px;
+}
+
+#arc_compactor_panel .inline-drawer-header b {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .inline-drawer-header .status_text {
+    flex: 0 0 auto;
+    font-size: 0.8em;
+    opacity: 0.7;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .inline-drawer-icon {
+    flex: 0 0 auto;
+    /* Flecha dibujada por nosotros: si FontAwesome no carga, se sigue viendo. */
+    font-size: 0 !important;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid currentColor;
+    opacity: 0.75;
+    transition: transform 0.18s ease;
+}
+
+#arc_compactor_panel .inline-drawer-icon.arc_up {
+    transform: rotate(180deg);
+}
+
+#arc_compactor_panel .checkbox_label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0;
+}
+
+#arc_compactor_panel .checkbox_label input {
+    margin: 0;
+}
+
+#arc_compactor_panel .arc_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+#arc_compactor_panel .arc_grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+#arc_compactor_panel .arc_grid label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85em;
+    gap: 2px;
+}
+
+#arc_compactor_panel .arc_tree {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    padding: 6px;
+    font-size: 0.9em;
+}
+
+#arc_compactor_panel .arc_block {
+    margin-bottom: 8px;
+}
+
+#arc_compactor_panel .arc_block summary {
+    cursor: pointer;
+    padding: 2px 0;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+}
+
+#arc_compactor_panel .arc_block summary b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .arc_block summary small {
+    flex: 0 0 auto;
+    margin: 0;
+    opacity: 0.7;
+}
+
+#arc_compactor_panel .arc_chapter_row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0 2px 14px;
+}
+
+#arc_compactor_panel .arc_chapter_label {
+    flex: 1 1 auto;
+    min-width: 0; /* sin esto un nombre largo empuja los botones fuera de la fila */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .arc_chapter_label.arc_done {
+    color: var(--SmartThemeQuoteColor, #8fd);
+}
+
+#arc_compactor_panel .arc_arc_actions {
+    display: flex;
+    gap: 6px;
+    padding: 4px 0 2px 14px;
+}
+
+#arc_compactor_panel .arc_mini {
+    padding: 1px 8px;
+    font-size: 0.85em;
+    width: auto;
+    min-width: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .arc_warnings {
+    margin-top: 6px;
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+#arc_compactor_panel .arc_warning {
+    color: var(--SmartThemeEmColor, #f0b35a);
+}
+
+#arc_compactor_panel .arc_editor {
+    font-family: var(--monoFontFamily, monospace);
+    font-size: 0.85em;
+    width: 100%;
+    resize: vertical;
+}
+
+#arc_compactor_panel .arc_log {
+    max-height: 160px;
+    overflow-y: auto;
+    font-family: var(--monoFontFamily, monospace);
+    font-size: 0.8em;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    padding: 6px;
+    opacity: 0.9;
+}
+
+#arc_compactor_panel .arc_log_error {
+    color: #ff8080;
+}
+
+#arc_compactor_panel .arc_log_warn {
+    color: #f0b35a;
+}
+
+#arc_compactor_panel .arc_log_ok {
+    color: #8fd18f;
+}
+
+#arc_compactor_panel .arc_chapter_label.arc_stale {
+    color: #f0b35a;
+}
+
+#arc_compactor_panel .arc_orphans {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--SmartThemeBorderColor, #444);
+}
+
+/* --- Modal de confirmación --- */
+.arc_modal_overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.arc_modal {
+    box-sizing: border-box;
+    min-width: 300px;
+    max-width: 440px;
+    width: max-content;
+    padding: 16px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    background: var(--SmartThemeBlurTintColor, #1e1e22);
+    color: var(--SmartThemeBodyColor, #e8e8e8);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.arc_modal_title {
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.arc_modal_message {
+    font-size: 0.92em;
+    line-height: 1.4;
+    opacity: 0.9;
+}
+
+.arc_modal_actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.arc_modal_actions .menu_button {
+    width: auto;
+    min-width: 64px;
+    margin: 0;
+}
+
+.arc_modal_yes {
+    border-color: var(--SmartThemeEmColor, #f0b35a);
+}
+
+/* --- Estado vacío del árbol --- */
+#arc_compactor_panel .arc_empty {
+    padding: 10px 4px;
+    font-size: 0.9em;
+    opacity: 0.8;
+}
+
+/* --- Fila de acciones del arco con separación --- */
+#arc_compactor_panel .arc_arc_actions {
+    flex-wrap: wrap;
+}
+
+#arc_compactor_panel .arc_import_mode {
+    width: auto;
+    min-width: 110px;
+    flex: 0 0 auto;
+}
+
+#arc_compactor_panel .arc_grid_2 {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 6px;
+}
+
+#arc_compactor_panel .arc_row_start {
+    justify-content: flex-start;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+#arc_compactor_panel .arc_endpoint_model {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#arc_compactor_panel [hidden] {
+    display: none !important;
+}
+
+#arc_compactor_panel .arc_model_row {
+    gap: 6px;
+}
+
+#arc_compactor_panel .arc_model_row {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+#arc_compactor_panel .arc_model_row input {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+}
+
+#arc_compactor_panel .arc_model_row .menu_button {
+    flex: 0 0 auto;
+}
+
+#arc_compactor_panel #arc_compactor_source,
+#arc_compactor_panel #arc_compactor_profile,
+#arc_compactor_panel #arc_compactor_endpoint_model {
+    width: 100%;
+    margin: 4px 0;
+}
+</style></head><body><div id="arc_compactor_panel" class="inline-drawer">
     <div class="inline-drawer-toggle inline-drawer-header">
         <b>Arc Compactor</b>
         <div id="arc_compactor_status" class="status_text">inactivo</div>
@@ -44,9 +325,34 @@
 
         <hr>
         <div class="arc_section">
-            <label>Perfil de conexión para compactar</label>
-            <input id="arc_compactor_profile" class="text_pole" type="text" placeholder="vacío = perfil activo">
-            <small>Id del perfil del Connection Manager. Vacío usa el activo.</small>
+            <label>Motor de compactación</label>
+            <select id="arc_compactor_source" class="text_pole">
+                <option value="profile">Perfil del Connection Manager</option>
+                <option value="endpoint">Endpoint propio</option>
+            </select>
+
+            <div id="arc_compactor_source_profile">
+                <label>Perfil</label>
+                <select id="arc_compactor_profile" class="text_pole"></select>
+                <div class="arc_row arc_row_start arc_model_row">
+                    <input id="arc_compactor_model" class="text_pole" type="text" placeholder="modelo del perfil" list="arc_compactor_model_list" autocomplete="off">
+                    <datalist id="arc_compactor_model_list"></datalist>
+                    <button id="arc_compactor_discover_profile" class="menu_button">Descubrir modelos</button>
+                </div>
+                <small>El modelo se rellena con el del perfil y puedes cambiarlo. El resumen no hereda el preset del chat.</small>
+            </div>
+
+            <div id="arc_compactor_source_endpoint" hidden>
+                <label>URL base</label>
+                <input id="arc_compactor_endpoint_url" class="text_pole" type="text" placeholder="https://api.ejemplo.com/v1">
+                <label>API key</label>
+                <input id="arc_compactor_endpoint_key" class="text_pole" type="password" placeholder="sk-...">
+                <div class="arc_row arc_row_start">
+                    <button id="arc_compactor_discover" class="menu_button">Descubrir modelos</button>
+                    <select id="arc_compactor_endpoint_model" class="text_pole arc_endpoint_model"></select>
+                </div>
+                <small>Se llama a <code>/chat/completions</code> y <code>/models</code> de esa URL. La clave vive en los ajustes de la extensión, en este navegador.</small>
+            </div>
 
             <div class="arc_grid">
                 <label>Contexto (tokens, 0 = leer del perfil)
@@ -105,18 +411,4 @@
         </div>
     </div>
 </div>
-</div>
-<script>
-// Contenido de demostración para evaluar la maquetación (no es la extensión real).
-const tree = document.getElementById('arc_compactor_tree');
-tree.innerHTML = '<div class="arc_demo_tree"><div class="arc_block"><b>El Extraño sin Energía</b> <small>· 6/8 capítulos resumidos</small>'
- + ['1 — La Grieta','2 — Sintonización Forzada','3 — Bienvenido a mi mundo','4 — Conversaciones Pendientes','5 — Dulces y Medias Verdades','6 — Consecuencias y Cuidados','7 — Los Seis Ojos del Infinito','8 — ¡Jackpot! (en curso)']
-   .map((n,i) => '<div class="arc_chapter_row"><span class="arc_chapter_label ' + (i<6?'arc_done':'') + '">Cap. ' + n + ' · ' + (12+i) + ' msgs' + (i===3?' · obsoleto':'') + '</span>'
-     + '<button class="menu_button arc_mini">' + (i<7?'Compactar':'Compactar (en curso)') + '</button>'
-     + (i<6?'<button class="menu_button arc_mini">Ver</button>':'') + '</div>').join('')
- + '<div class="arc_arc_actions"><button class="menu_button arc_mini">Compactar pendientes (2)</button><button class="menu_button arc_mini">Cerrar arco</button><button class="menu_button arc_mini">Exportar .md</button></div></div></div>';
-document.getElementById('arc_compactor_editor').value = '## 3. Capítulos\n\n### Cap. 4 — Conversaciones Pendientes\n\nKirara confronta a Mateo por la llave…';
-document.getElementById('arc_compactor_log').innerHTML = '<div class="arc_log_line arc_log_ok">01:50:12 · Cap. 6 compactado (6120 chars)</div><div class="arc_log_line arc_log_warn">01:50:40 · Capítulo nuevo: El Extraño sin Energía · Cap. 8</div><div class="arc_log_line">01:51:02 · Índice reconstruido</div>';
-document.getElementById('arc_compactor_status').textContent = 'Listo';
-</script>
-</body></html>
+<script>const sel=document.querySelector("#arc_compactor_profile");[["","Perfil activo del chat"],["p1","Principal · gemini-4-hydrogen"],["p2","Barato · deepseek-v4.1-flash"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o);});sel.value="p1";document.querySelector("#arc_compactor_model").value="gemini-4-hydrogen-按次";const dl=document.querySelector("#arc_compactor_model_list");["gemini-4-hydrogen-按次","gemini-3.8-flash-按次"].forEach(m=>{const o=document.createElement("option");o.value=m;dl.appendChild(o);});</script></body></html>
