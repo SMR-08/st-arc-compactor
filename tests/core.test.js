@@ -14,6 +14,7 @@ import {
     toMarkdown,
     parseStoreJson,
     mergeStores,
+    isChapterClosed,
     HEADER_RULES,
     INJECTION_PREAMBLE,
 } from '../core.js';
@@ -206,4 +207,19 @@ test('Import/export: combinar gana el capítulo más reciente, reemplazar sustit
     const replaced = mergeStores(base, incoming, 'replace');
     assert.deepEqual(Object.keys(replaced.arcs), ['A', 'B']);
     assert.equal(replaced.arcs.A.chapters[2].summary, 'c2');
+});
+
+test('Capítulo cerrado: solo cuando hay material posterior', () => {
+    const index = {
+        arcs: [
+            { title: 'Uno', chapters: [{ number: 1 }, { number: 2 }] },
+            { title: 'Dos', chapters: [{ number: 1 }] },
+        ],
+    };
+    assert.equal(isChapterClosed(index, 'Uno', 1), true, 'hay otro capítulo después en el mismo arco');
+    assert.equal(isChapterClosed(index, 'Uno', 2), true, 'hay un arco posterior');
+    assert.equal(isChapterClosed(index, 'Dos', 1), false, 'es el último capítulo del último arco: en curso');
+    assert.equal(isChapterClosed(index, 'Tres', 1), false, 'arco inexistente');
+    assert.equal(isChapterClosed({ arcs: [] }, 'Uno', 1), false);
+    assert.equal(isChapterClosed(null, 'Uno', 1), false);
 });

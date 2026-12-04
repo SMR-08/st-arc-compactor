@@ -477,3 +477,24 @@ export function mergeStores(base, incoming, mode = 'merge') {
     }
     return result;
 }
+
+// ---------------------------------------------------------------------------
+// Estado del capítulo: cerrado o en curso
+// ---------------------------------------------------------------------------
+
+/**
+ * Un capítulo está cerrado cuando existe material posterior que lo continúa:
+ * otro capítulo después en el mismo arco, o cualquier capítulo de un arco
+ * posterior. El último capítulo del último arco está en curso.
+ */
+export function isChapterClosed(index, arcTitle, chapterNumber) {
+    const arcs = Array.isArray(index?.arcs) ? index.arcs : [];
+    const arcPosition = arcs.findIndex(arc => arc.title === arcTitle);
+    if (arcPosition === -1) return false;
+    const arc = arcs[arcPosition];
+    const chapters = Array.isArray(arc.chapters) ? arc.chapters : [];
+    const position = chapters.findIndex(chapter => chapter.number === chapterNumber);
+    if (position === -1) return false;
+    if (position < chapters.length - 1) return true;
+    return arcPosition < arcs.length - 1;
+}

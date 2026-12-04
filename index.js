@@ -16,7 +16,7 @@ import {
     extension_prompt_roles,
 } from '../../../../script.js';
 import { extension_settings, getContext, saveMetadataDebounced } from '../../../extensions.js';
-import { HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores } from './core.js';
+import { HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores, isChapterClosed } from './core.js';
 import { createCompactor, emptyStore } from './compactor.js';
 
 const MODULE = 'arc_compactor';
@@ -197,6 +197,53 @@ function refreshInjection() {
 // UI
 // ---------------------------------------------------------------------------
 
+/**
+ * Modal de confirmación propio: corto, con Sí / No, y sin depender de los popups
+ * de SillyTavern (que cambian entre versiones).
+ */
+function confirmAction(title, message) {
+    return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.className = 'arc_modal_overlay';
+        overlay.innerHTML = `
+            <div class="arc_modal" role="dialog" aria-modal="true" aria-labelledby="arc_modal_title">
+                <div class="arc_modal_title" id="arc_modal_title"></div>
+                <div class="arc_modal_message"></div>
+                <div class="arc_modal_actions">
+                    <button class="menu_button arc_modal_yes">Sí</button>
+                    <button class="menu_button arc_modal_no">No</button>
+                </div>
+            </div>`;
+        overlay.querySelector('.arc_modal_title').textContent = title;
+        overlay.querySelector('.arc_modal_message').textContent = message;
+
+        const close = (value) => {
+            document.removeEventListener('keydown', onKey, true);
+            overlay.remove();
+            resolve(value);
+        };
+        const onKey = (event) => {
+            if (event.key === 'Escape') close(false);
+            if (event.key === 'Enter') close(true);
+        };
+
+        overlay.querySelector('.arc_modal_yes').addEventListener('click', () => close(true));
+        overlay.querySelector('.arc_modal_no').addEventListener('click', () => close(false));
+        overlay.addEventListener('click', (event) => { if (event.target === overlay) close(false); });
+        document.addEventListener('keydown', onKey, true);
+        document.body.appendChild(overlay);
+        overlay.querySelector('.arc_modal_no').focus();
+    });
+}
+
+function inProgressWarning(chapterLabel, next) {
+    return confirmAction(
+        'Capítulo en curso',
+        `${chapterLabel}${next ? ` no tiene siguiente todavía` : ' es el capítulo actual'}. `
+        + 'Si lo compactas ahora, el resumen quedará incompleto y habrá que rehacerlo. ¿Seguir?',
+    );
+}
+
 function miniButton(label, onClick) {
     const button = document.createElement('button');
     button.className = 'menu_button arc_mini';
@@ -219,10 +266,17 @@ function chapterLine(arcTitle, chapter) {
     if (stale) label.classList.add('arc_stale');
     row.appendChild(label);
 
-    row.appendChild(miniButton('Compactar', () => runExclusive(`Compactando cap. ${chapter.number}…`, async () => {
-        await instance.compactChapter(arcTitle, chapter.number);
-        refresh();
-    })));
+    const closed = isChapterClosed(instance.index, arcTitle, chapter.number);
+    row.appendChild(miniButton(closed ? 'Compactar' : 'Compactar (en curso)', async () => {
+        if (!closed) {
+            const label = `Cap. ${chapter.number}${chapter.name ? ` — ${chapter.name}` : ''}`;
+            if (!(await inProgressWarning(label, true))) return;
+        }
+        await runExclusive(`Compactando cap. ${chapter.number}…`, async () => {
+            await instance.compactChapter(arcTitle, chapter.number);
+            refresh();
+        });
+    }));
 
     if (state?.summary) {
         row.appendChild(miniButton('Ver', () => showSummary(arcTitle, chapter.number)));
@@ -249,14 +303,22 @@ function renderTree() {
 
         const done = arc.chapters.filter(chapter => instance.chapterState(arc.title, chapter.number)?.summary).length;
         const summary = document.createElement('summary');
-        summary.innerHTML = `<b>${arc.title}</b> <small>· ${done}/${arc.chapters.length} capítulos resumidos</small>`;
+        // textContent: el título viene del chat (lo escribe el modelo) y no debe
+        // interpretarse como HTML.
+        const titleNode = document.createElement('b');
+        titleNode.textContent = arc.title;
+        const counts = document.createElement('small');
+        counts.textContent = ` · ${done}/${arc.chapters.length} capítulos resumidos`;
+        summary.append(titleNode, counts);
         details.appendChild(summary);
 
         for (const chapter of arc.chapters) details.appendChild(chapterLine(arc.title, chapter));
 
         const actions = document.createElement('div');
         actions.className = 'arc_arc_actions';
-        const pending = arc.chapters.filter(chapter => !instance.chapterState(arc.title, chapter.number)?.summary);
+        const pending = arc.chapters.filter(chapter =>
+            !instance.chapterState(arc.title, chapter.number)?.summary
+            && isChapterClosed(instance.index, arc.title, chapter.number));
         if (pending.length) {
             actions.appendChild(miniButton(`Compactar pendientes (${pending.length})`, () => runExclusive(
                 `Compactando ${pending.length} capítulo(s) pendientes…`,
@@ -272,11 +334,22 @@ function renderTree() {
                 },
             )));
         }
-        actions.appendChild(miniButton('Cerrar arco', () => runExclusive(`Compactando arco "${arc.title}"…`, async () => {
+        const isLastArc = instance.index.arcs[instance.index.arcs.length - 1]?.title === arc.title;
+        actions.appendChild(miniButton('Cerrar arco', async () => {
+            if (isLastArc) {
+                const current = arc.chapters[arc.chapters.length - 1];
+                const ok = await confirmAction(
+                    'Arco en curso',
+                    `"${arc.title}" todavía no ha terminado. Su último capítulo (${current?.number ?? '?'}) se resumirá tal como está. ¿Cerrar igualmente?`,
+                );
+                if (!ok) return;
+            }
+            await runExclusive(`Compactando arco "${arc.title}"…`, async () => {
             await instance.compactArc(arc.title);
             refresh();
             refreshInjection();
-        })));
+            });
+        }));
         actions.appendChild(miniButton('Exportar .md', () => exportArc(arc.title)));
         details.appendChild(actions);
 
@@ -556,6 +629,15 @@ function bindUi() {
         });
     });
 
+    // La flecha del drawer: ST alterna fa-circle-chevron-down/up; si la fuente de
+    // iconos no pinta, el giro propio garantiza que se vea el estado.
+    document.querySelectorAll('#arc_compactor_panel .inline-drawer-toggle').forEach(header => {
+        header.addEventListener('click', () => {
+            const icon = header.querySelector('.inline-drawer-icon');
+            if (icon) icon.classList.toggle('arc_up');
+        });
+    });
+
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.on(event_types.MESSAGE_RECEIVED, onMessage);
     if (event_types.CHARACTER_MESSAGE_RENDERED) {
@@ -571,7 +653,22 @@ async function mountUi() {
     const url = new URL('./settings.html', import.meta.url);
     const response = await fetch(url);
     if (!response.ok) throw new Error(`No pude cargar settings.html (${response.status})`);
-    host.insertAdjacentHTML('beforeend', await response.text());
+    const markup = await response.text();
+    host.insertAdjacentHTML('beforeend', markup);
+    // El toggle de ST busca la flecha dentro de >.inline-drawer-header; el
+    // encabezado de settings.html ya la trae, pero nos aseguramos de que exista.
+    document.querySelectorAll('#arc_compactor_panel > .inline-drawer-toggle').forEach(header => {
+        if (!header.querySelector('.inline-drawer-icon')) {
+            const icon = document.createElement('div');
+            icon.className = 'inline-drawer-icon';
+            header.appendChild(icon);
+        }
+        const drawerIcon = header.querySelector('.inline-drawer-icon');
+        const drawerContent = header.parentElement?.querySelector('.inline-drawer-content');
+        if (drawerIcon && drawerContent && drawerContent.style.display !== 'none') {
+            drawerIcon.classList.add('arc_up');
+        }
+    });
     bindUi();
     refresh();
     refreshInjection();

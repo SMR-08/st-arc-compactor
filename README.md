@@ -52,6 +52,14 @@ Si el capítulo o el arco no caben en la ventana del modelo, el trabajo se troce
 capítulos con solapamiento entre trozos y una pasada final de unión; arcos en lotes
 de capítulos más un repaso final.
 
+### Guardarraíl de capítulo en curso
+
+Solo los capítulos **cerrados** (hay otro capítulo después en el mismo arco, o un arco
+posterior) se consideran compactables sin preguntar. El último capítulo del último arco
+está en curso: su botón aparece como **Compactar (en curso)** y abre un aviso corto con
+**Sí / No**. Lo mismo al cerrar el arco actual. El botón *Compactar pendientes* nunca
+toca el capítulo en curso.
+
 ### Cierres por el modelo
 
 Con *"El modelo puede pedir cierres"* activo, el LLM dispone de las herramientas
@@ -101,11 +109,16 @@ Por eso hay dos exportaciones:
 ## Pruebas
 
 ```bash
+npm test          # 29 tests + revisión de UI
 node --test tests/*.test.js
+node tests/ui-smoke.mjs
 ```
 
 - `tests/core.test.js`: cabeceras (formato del preset y variantes), índice, troceo,
   anclaje, inyección, prompts y exportación.
+- `tests/ui-smoke.mjs`: revisión pre-entrega de la UI — ids que el JS busca y el HTML debe
+  tener, drawer con su flecha (lo que necesita el handler de clicks de ST), modal con Sí/No
+  y Escape, y guardarraíl de capítulo en curso.
 - `tests/st-sim.test.js`: simulador del comportamiento de SillyTavern que usa la
   extensión — `IN_PROMPT` antes del historial, `IN_CHAT` con profundidad dentro del
   historial, inyección fuera del array `chat`, flujo de herramientas con y sin

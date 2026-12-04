@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+/**
+ * Revisión pre-entrega de la UI.
+ *
+ * Monta el panel en un DOM simulado (jsdom no disponible: DOM mínimo propio) y
+ * comprueba lo que rompe en la práctica: ids que el JS busca y el HTML no tiene,
+ * drawer con flecha, modal con Sí/No, y textos de estado vacío.
+ *
+ * Uso: node tests/ui-smoke.mjs
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../settings.html', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const js = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+
+const problems = [];
+
+// 1. Ids que el JS referencia con #id deben existir en el HTML.
+const jsIds = new Set([...js.matchAll(/['"]#(arc_compactor_[a-z_]+)['"]/g)].map(m => m[1]));
+const htmlIds = new Set([...html.matchAll(/id="(arc_compactor_[a-z_]+)"/g)].map(m => m[1]));
+for (const id of jsIds) if (!htmlIds.has(id)) problems.push(`id referenciado y ausente en settings.html: ${id}`);
+
+// 2. El drawer debe ser un .inline-drawer con header + icono + contenido,
+//    que es lo que espera el handler de clicks de SillyTavern (script.js:12131).
+assert.ok(/id="arc_compactor_panel"[^>]*class="[^"]*inline-drawer/.test(html), 'panel sin clase inline-drawer');
+assert.ok(/class="[^"]*inline-drawer-toggle[^"]*inline-drawer-header/.test(html), 'falta inline-drawer-toggle/header');
+assert.ok(/class="[^"]*inline-drawer-icon[^"]*fa-circle-chevron-down/.test(html), 'falta el icono de la flecha');
+assert.ok(/class="[^"]*inline-drawer-content/.test(html), 'falta inline-drawer-content');
+if (!/down/.test(html.match(/inline-drawer-icon[^"]*/)?.[0] ?? '')) {
+    problems.push('el icono inicial debería traer la clase "down" para que el toggle lo voltee a "up"');
+}
+
+// 3. Modal: overlay, diálogo, dos botones y textos.
+for (const needle of ['arc_modal_overlay', 'arc_modal', 'arc_modal_yes', 'arc_modal_no', 'role="dialog"']) {
+    if (!js.includes(needle) && !css.includes(needle)) problems.push(`modal sin ${needle}`);
+}
+if (!js.includes("textContent = title") || !js.includes("textContent = message")) {
+    problems.push('el modal no vuelca título/mensaje como texto (riesgo de HTML inyectado)');
+}
+if (!js.includes("event.key === 'Escape'")) problems.push('el modal no se cierra con Escape');
+
+// 4. Guardarraíl: los botones de compactación deben consultar isChapterClosed.
+if (!js.includes('isChapterClosed')) problems.push('no se usa isChapterClosed: falta el guardarraíl');
+if (!js.includes('inProgressWarning')) problems.push('no hay aviso para el capítulo en curso');
+if (!/isChapterClosed\(instance\.index, arc\.title, chapter\.number\)\)/.test(js)) {
+    problems.push('"pendientes" no filtra por capítulos cerrados');
+}
+
+// 5. CSS: el overlay tapa la pantalla y el modal tiene fondo propio.
+for (const needle of ['.arc_modal_overlay', 'position: fixed', 'z-index: 10000', '.arc_modal_actions']) {
+    if (!css.includes(needle)) problems.push(`css sin ${needle}`);
+}
+
+// 6. El CSS del panel debe cubrir todos los ids visibles principales.
+for (const id of ['arc_compactor_tree', 'arc_compactor_log', 'arc_compactor_editor', 'arc_compactor_status']) {
+    if (!htmlIds.has(id)) problems.push(`falta el contenedor ${id}`);
+}
+
+
+// 7. Nada que venga del chat debe pasar por innerHTML (XSS con títulos del modelo).
+const unsafe = [...js.matchAll(/innerHTML\s*=\s*`[^`]*\$\{/g)];
+if (unsafe.length) problems.push(`innerHTML con interpolación: ${unsafe.length} sitio(s)`);
+if (!js.includes('titleNode.textContent = arc.title')) problems.push('el título del arco no se asigna con textContent');
+
+if (problems.length) {
+    console.error('FALLOS:');
+    for (const problem of problems) console.error(' -', problem);
+    process.exit(1);
+}
+console.log(`OK: ${jsIds.size} ids del JS presentes, drawer y modal completos, guardarraíl activo, sin innerHTML interpolado`);

@@ -2,6 +2,52 @@
     margin: 6px 0 10px;
 }
 
+#arc_compactor_panel .inline-drawer-header b {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .inline-drawer-header .status_text {
+    flex: 0 0 auto;
+    font-size: 0.8em;
+    opacity: 0.7;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .inline-drawer-icon {
+    flex: 0 0 auto;
+    /* Flecha dibujada por nosotros: si FontAwesome no carga, se sigue viendo. */
+    font-size: 0 !important;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid currentColor;
+    opacity: 0.75;
+    transition: transform 0.18s ease;
+}
+
+#arc_compactor_panel .inline-drawer-icon.arc_up {
+    transform: rotate(180deg);
+}
+
+#arc_compactor_panel .checkbox_label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0;
+}
+
+#arc_compactor_panel .checkbox_label input {
+    margin: 0;
+}
+
 #arc_compactor_panel .arc_row {
     display: flex;
     align-items: center;
@@ -40,6 +86,22 @@
 #arc_compactor_panel .arc_block summary {
     cursor: pointer;
     padding: 2px 0;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+}
+
+#arc_compactor_panel .arc_block summary b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#arc_compactor_panel .arc_block summary small {
+    flex: 0 0 auto;
+    margin: 0;
+    opacity: 0.7;
 }
 
 #arc_compactor_panel .arc_chapter_row {
@@ -50,7 +112,8 @@
 }
 
 #arc_compactor_panel .arc_chapter_label {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0; /* sin esto un nombre largo empuja los botones fuera de la fila */
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -71,6 +134,8 @@
     font-size: 0.85em;
     width: auto;
     min-width: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 #arc_compactor_panel .arc_warnings {
@@ -121,4 +186,74 @@
     margin-top: 8px;
     padding-top: 6px;
     border-top: 1px dashed var(--SmartThemeBorderColor, #444);
+}
+
+/* --- Modal de confirmación --- */
+.arc_modal_overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.arc_modal {
+    box-sizing: border-box;
+    min-width: 300px;
+    max-width: 440px;
+    width: max-content;
+    padding: 16px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    background: var(--SmartThemeBlurTintColor, #1e1e22);
+    color: var(--SmartThemeBodyColor, #e8e8e8);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.arc_modal_title {
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.arc_modal_message {
+    font-size: 0.92em;
+    line-height: 1.4;
+    opacity: 0.9;
+}
+
+.arc_modal_actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.arc_modal_actions .menu_button {
+    width: auto;
+    min-width: 64px;
+    margin: 0;
+}
+
+.arc_modal_yes {
+    border-color: var(--SmartThemeEmColor, #f0b35a);
+}
+
+/* --- Estado vacío del árbol --- */
+#arc_compactor_panel .arc_empty {
+    padding: 10px 4px;
+    font-size: 0.9em;
+    opacity: 0.8;
+}
+
+/* --- Fila de acciones del arco con separación --- */
+#arc_compactor_panel .arc_arc_actions {
+    flex-wrap: wrap;
+}
+
+#arc_compactor_panel .arc_import_mode {
+    width: auto;
+    min-width: 110px;
+    flex: 0 0 auto;
 }
