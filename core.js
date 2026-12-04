@@ -54,20 +54,29 @@ export function parseHeader(line) {
     const raw = line.trim();
     if (!raw || raw.length > 300) return null;
 
+    // El modelo a veces escribe la cabecera como encabezado markdown (`# [...]`) o
+    // como cita. Si no se come ese prefijo, la cabecera se pierde y sus mensajes
+    // caen dentro del capítulo anterior, que es como se rompe el índice.
     const body = raw
-        .replace(/^[\s*_`]+|[\s*_`]+$/g, '')
+        .replace(/^[\s#>*_`~]+/, '')
+        .replace(/[\s*_`]+$/, '')
         .replace(/^[[【(]+/, '')
         .replace(/[\]】)]+$/, '')
         .replace(/[*`]+/g, ' ')
         .trim();
 
-    const arcMatch = body.match(/(?:^|[|·])\s*(?:arco|arc)\s*[:\-–—]\s*(.+?)(?=\s*[|·]\s*(?:cap[íi]tulo|cap\.?|chapter|ch)\b|$)/i);
+    const arcMatch = body.match(/(?:^|[|·])\s*(?:arco|arc)\s*[:\-–—]\s*(.+?)(?=$|\s*[|·])/i);
     if (!arcMatch) return null;
-    const arcTitle = clean(arcMatch[1]);
+    // El título termina en el primer separador: `Arco: X | Intermisión: Y` es el arco X,
+    // no un arco llamado "X | Intermisión: Y" (lo que partía un arco en varios falsos).
+    const arcTitle = clean(arcMatch[1].split(/[|·]/)[0]);
 
     const chapterMatch = body.match(/(?:cap[íi]tulo|cap\.|cap|chapter|ch)\s*[.:\-–—]?\s*(\d+)\s*(?:[.:\-–—]\s*(.+?))?\s*(?:[|·]|$)/i);
+    const interludeMatch = body.match(/(?:intermisi[óo]n|intermission|interludio|interlude)\s*[:\-–—]\s*(.+?)\s*(?:[|·]|$)/i);
     const chapterNumber = chapterMatch ? Number.parseInt(chapterMatch[1], 10) : null;
-    const chapterName = chapterMatch ? clean(chapterMatch[2] || '') : '';
+    const chapterName = chapterMatch
+        ? clean(chapterMatch[2] || '')
+        : (interludeMatch ? `Intermisión — ${clean(interludeMatch[1])}` : '');
 
     if (chapterNumber !== null && !Number.isFinite(chapterNumber)) return null;
     if (!arcTitle) return null;
@@ -87,20 +96,16 @@ export function headerOfMessage(message) {
 // Índice arco → capítulos
 // ---------------------------------------------------------------------------
 
-function ensureChapter(arc, chapterNumber, chapterName, messageIndex) {
-    const key = String(chapterNumber ?? 0);
-    if (!arc.chapters[key]) {
-        arc.chapters[key] = {
-            number: chapterNumber,
-            name: chapterName || '',
-            start: messageIndex,
-            end: messageIndex,
-            count: 0,
-        };
-    } else if (chapterName && !arc.chapters[key].name) {
-        arc.chapters[key].name = chapterName;
-    }
-    return arc.chapters[key];
+/** Clave estable: por número, o por nombre cuando el capítulo no está numerado (`Cap. ¿?`, intermisión). */
+function chapterKey(chapterNumber, chapterName) {
+    if (chapterNumber !== null) return `n:${chapterNumber}`;
+    // Los capítulos sin número se identifican por nombre; se normaliza la puntuación
+    // porque el modelo alterna `- Fase 1`, `— Fase 1` y `: Fase 1` para el mismo capítulo.
+    const slug = clean(chapterName).toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')  // "Intermision" y "Intermisión" son el mismo capítulo
+        .replace(/[^0-9a-zñü]+/g, ' ')
+        .trim();
+    return `s:${slug}`;
 }
 
 /**
@@ -152,20 +157,49 @@ export function buildIndex(messages) {
         }
 
         const number = header.chapterNumber;
-        if (number !== null && lastChapterNumber !== null && number < lastChapterNumber) {
-            warnings.push(
-                `El capítulo ${number} aparece después del ${lastChapterNumber} en "${header.arcTitle}": revisa la numeración`,
-            );
+        const key = chapterKey(number, header.chapterName);
+        const sameChapter = currentChapter && (currentChapter.baseKey || currentChapter.key) === key;
+
+        if (!sameChapter) {
+            if (number !== null && lastChapterNumber !== null && number < lastChapterNumber) {
+                warnings.push(
+                    `El capítulo ${number} aparece después del ${lastChapterNumber} en "${header.arcTitle}": revisa la numeración`,
+                );
+            }
+
+            const existing = currentArc.chapters[key];
+            if (existing) {
+                // Reapertura del mismo capítulo: se guarda como repetición en vez de
+                // fundir dos tramos separados en un rango que se solapa con los demás.
+                let occurrence = 2;
+                while (currentArc.chapters[`${key}#${occurrence}`]) occurrence += 1;
+                const repeatKey = `${key}#${occurrence}`;
+                currentChapter = {
+                    key: repeatKey,
+                    baseKey: key,
+                    number,
+                    name: header.chapterName || existing.name,
+                    occurrence,
+                    start: index,
+                    end: index,
+                    count: 0,
+                };
+                currentArc.chapters[repeatKey] = currentChapter;
+            } else {
+                currentChapter = {
+                    key,
+                    baseKey: key,
+                    number,
+                    name: header.chapterName || '',
+                    start: index,
+                    end: index,
+                    count: 0,
+                };
+                currentArc.chapters[key] = currentChapter;
+            }
         }
 
-        const existing = number !== null ? currentArc.chapters[String(number)] : null;
-        if (!existing || existing.start !== index) {
-            currentChapter = ensureChapter(currentArc, number, header.chapterName, index);
-        } else {
-            currentChapter = existing;
-        }
         if (number !== null) lastChapterNumber = number;
-
         currentChapter.end = index;
         currentChapter.count += 1;
         currentArc.end = index;
@@ -173,10 +207,48 @@ export function buildIndex(messages) {
 
     pushPendingAsOrphan(list.length - 1);
 
+    const baseOf = chapter => chapter.baseKey || chapter.key;
+
     for (const arc of arcs) {
-        arc.chapters = Object.values(arc.chapters).sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+        // Orden por posición real, no por número: las repeticiones van donde están.
+        const ordered = Object.values(arc.chapters).sort((a, b) => a.start - b.start);
+
+        // Reparación: una cabecera suelta (1-2 mensajes con otro número) parte un capítulo
+        // en dos. Si entre dos tramos del MISMO capítulo solo hay glitches, se vuelven a unir.
+        const repaired = [];
+        for (const chapter of ordered) {
+            const earlier = repaired.find(c => baseOf(c) === baseOf(chapter));
+            const between = earlier ? repaired.slice(repaired.indexOf(earlier) + 1) : [];
+            const onlyGlitches = between.length > 0 && between.every(c => c.count <= 2);
+            if (earlier && onlyGlitches) {
+                earlier.end = chapter.end;
+                earlier.count += chapter.count + between.reduce((total, c) => total + c.count, 0);
+                for (const stuck of between) repaired.splice(repaired.indexOf(stuck), 1);
+                continue;
+            }
+            repaired.push(chapter);
+        }
+        arc.chapters = repaired;
+        for (const chapter of repaired) {
+            if (chapter.occurrence > 1) {
+                warnings.push(
+                    `El capítulo ${chapter.number ?? chapter.name} reaparece en la posición ${chapter.start + 1} de "${arc.title}": se guarda aparte para no solapar rangos`,
+                );
+            }
+        }
         arc.chapterCount = arc.chapters.length;
         arc.messageCount = arc.chapters.reduce((total, chapter) => total + chapter.count, 0);
+
+        const numbers = [...new Set(arc.chapters.map(c => c.number).filter(n => Number.isInteger(n)))];
+        if (numbers.length > 1) {
+            const missing = [];
+            for (let n = numbers[0]; n < numbers[numbers.length - 1]; n += 1) {
+                if (!numbers.includes(n)) missing.push(n);
+            }
+            if (missing.length) {
+                warnings.push(`Faltan capítulos ${missing.join(', ')} en "${arc.title}": alguna cabecera no se pudo leer`);
+            }
+        }
     }
 
     return { arcs, orphans, warnings };
@@ -191,6 +263,9 @@ export function transcriptOf(messages, start, end) {
         if (!message || message.is_system) continue;
         const text = typeof message.mes === 'string' ? message.mes.trim() : '';
         if (!text) continue;
+        // Ruido que no es ficción: bloques de herramientas y mensajes OOC. Si entran en el
+        // transcript, el resumen los narra como si hubieran ocurrido en la escena.
+        if (/^<details/i.test(text) || /^OOC\s*:/i.test(text)) continue;
         const speaker = message.is_user ? (message.name || 'Usuario') : (message.name || 'Narrador');
         lines.push(`### ${speaker}\n${text}`);
     }

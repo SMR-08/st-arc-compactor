@@ -241,3 +241,97 @@ test('Motor: lista de modelos desde respuesta OpenAI, lista simple o vacía', ()
     assert.deepEqual(parseModelsResponse({}), []);
     assert.deepEqual(parseModelsResponse(null), []);
 });
+
+// ---------------------------------------------------------------------------
+// Cabeceras reales que rompían el índice (chat de 1.462 mensajes)
+// ---------------------------------------------------------------------------
+
+test('Cabecera: tolera el prefijo markdown `# ` del modelo', () => {
+    const h = parseHeader('# [Arco: La Constelación del Hereje | Cap. 9: El Amanecer de los Mil Millones]');
+    assert.equal(h.arcTitle, 'La Constelación del Hereje');
+    assert.equal(h.chapterNumber, 9);
+    assert.equal(h.chapterName, 'El Amanecer de los Mil Millones');
+    assert.ok(headerOfMessage(msg('# [Arco: Uno | Cap. 2: Dos]')), 'primera línea con `#`');
+});
+
+test('Cabecera: la intermisión no se come el título del arco', () => {
+    const h = parseHeader('[Arco: La Constelación del Hereje | Intermisión: El Plan del Prodigio — Fase 1]');
+    assert.equal(h.arcTitle, 'La Constelación del Hereje');
+    assert.equal(h.chapterNumber, null);
+    assert.match(h.chapterName, /^Intermisión — El Plan del Prodigio/);
+});
+
+test('Cabecera: `Cap. ¿?` no genera un capítulo 0 sin nombre', () => {
+    const h = parseHeader('[Arco: X | Cap. ¿?: Intermisión — El Plan del Prodigio: Fase 1]');
+    assert.equal(h.arcTitle, 'X');
+    assert.equal(h.chapterNumber, null);
+    assert.match(h.chapterName, /Intermisión/);
+});
+
+test('Índice: variantes de intermisión son el mismo capítulo', () => {
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('[Arco: X | Cap. ¿? - Intermision: El Plan - Fase 1]'),
+        msg('texto'),
+        msg('[Arco: X | Intermisión: El Plan — Fase 1]'),
+        msg('[Arco: X | Cap. 2: Dos]'),
+    ]);
+    assert.equal(index.arcs.length, 1, 'un solo arco');
+    assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [1, null, 2]);
+    assert.equal(index.arcs[0].chapterCount, 3);
+});
+
+test('Índice: una cabecera con `#` no pierde su capítulo', () => {
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('# [Arco: X | Cap. 2: Dos]'),
+        msg('escena'),
+        msg('[Arco: X | Cap. 3: Tres]'),
+    ]);
+    assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [1, 2, 3]);
+    assert.equal(index.arcs[0].chapters[1].count, 2, 'incluye el mensaje de la escena');
+});
+
+test('Índice: un mensaje de usuario con cabecera no parte el capítulo', () => {
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('[Arco: X | Cap. 1: Uno]', { is_user: true, name: 'Yo' }),
+        msg('[Arco: X | Cap. 2: Dos]'),
+    ]);
+    assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [1, 2]);
+    assert.equal(index.arcs[0].chapters[0].count, 2);
+});
+
+test('Índice: un capítulo renumerado no solapa rangos ajenos', () => {
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('[Arco: X | Cap. 2: Dos]'),
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('[Arco: X | Cap. 2: Dos]'),
+    ]);
+    const chapters = index.arcs[0].chapters;
+    for (let i = 1; i < chapters.length; i += 1) {
+        assert.ok(chapters[i].start > chapters[i - 1].end, `rango ${i} no solapa`);
+    }
+    assert.ok(index.warnings.some(w => /reaparece/.test(w)));
+});
+
+test('Índice: avisa de los capítulos que faltan en la numeración', () => {
+    const index = buildIndex([
+        msg('[Arco: X | Cap. 8: Ocho]'),
+        msg('[Arco: X | Cap. 11: Once]'),
+    ]);
+    assert.ok(index.warnings.some(w => /Faltan capítulos 9, 10/.test(w)));
+});
+
+test('Transcripción: no arrastra bloques de herramientas ni OOC', () => {
+    const text = transcriptOf([
+        msg('<details><summary>Tool calls</summary></details>'),
+        msg('OOC: cambia el tono', { is_user: true }),
+        msg('[Arco: X | Cap. 1: Uno]'),
+        msg('la escena'),
+    ], 0, 3);
+    assert.ok(!/Tool calls/.test(text));
+    assert.ok(!/OOC/.test(text));
+    assert.ok(/la escena/.test(text));
+});

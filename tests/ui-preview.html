@@ -1,4 +1,10 @@
-<!doctype html><html><head><meta charset="utf-8"><style>body{background:#141418;color:#e6e6e6;font-family:system-ui;padding:20px;max-width:640px}#arc_compactor_panel .inline-drawer-header{display:flex;gap:10px;padding:8px;background:#22222a}#arc_compactor_panel .inline-drawer-content{display:block;padding:10px}.text_pole,select,input{background:#111;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:4px 6px;width:100%;box-sizing:border-box}.menu_button{background:#2c2c36;color:#ddd;border:1px solid #3a3a44;border-radius:5px;padding:3px 10px}#arc_compactor_panel .arc_section {
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{background:#141418;color:#e6e6e6;font-family:system-ui;padding:20px;max-width:640px}
+#arc_compactor_panel .inline-drawer-header{display:flex;gap:10px;padding:8px;background:#22222a}
+#arc_compactor_panel .inline-drawer-content{display:block;padding:10px}
+.text_pole,select,input{background:#111;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:4px 6px;box-sizing:border-box}
+.menu_button{background:#2c2c36;color:#ddd;border:1px solid #3a3a44;border-radius:5px;padding:3px 10px}
+#arc_compactor_panel .arc_section {
     margin: 6px 0 10px;
 }
 
@@ -287,8 +293,8 @@
     flex-wrap: wrap;
 }
 
-#arc_compactor_panel .arc_model_row input {
-    flex: 1 1 160px;
+#arc_compactor_panel .arc_model_row select {
+    flex: 1 1 200px;
     width: auto;
     min-width: 0;
 }
@@ -334,9 +340,9 @@
             <div id="arc_compactor_source_profile">
                 <label>Perfil</label>
                 <select id="arc_compactor_profile" class="text_pole"></select>
+                <label>Modelo</label>
                 <div class="arc_row arc_row_start arc_model_row">
-                    <input id="arc_compactor_model" class="text_pole" type="text" placeholder="modelo del perfil" list="arc_compactor_model_list" autocomplete="off">
-                    <datalist id="arc_compactor_model_list"></datalist>
+                    <select id="arc_compactor_model" class="text_pole"></select>
                     <button id="arc_compactor_discover_profile" class="menu_button">Descubrir modelos</button>
                 </div>
                 <small>El modelo se rellena con el del perfil y puedes cambiarlo. El resumen no hereda el preset del chat.</small>
@@ -411,4 +417,12 @@
         </div>
     </div>
 </div>
-<script>const sel=document.querySelector("#arc_compactor_profile");[["","Perfil activo del chat"],["p1","Principal · gemini-4-hydrogen"],["p2","Barato · deepseek-v4.1-flash"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o);});sel.value="p1";document.querySelector("#arc_compactor_model").value="gemini-4-hydrogen-按次";const dl=document.querySelector("#arc_compactor_model_list");["gemini-4-hydrogen-按次","gemini-3.8-flash-按次"].forEach(m=>{const o=document.createElement("option");o.value=m;dl.appendChild(o);});</script></body></html>
+
+<script>
+ const prof = document.querySelector('#arc_compactor_profile');
+ [['','Perfil activo del chat'],['p1','Principal · gemini-4-hydrogen'],['p2','Barato · deepseek-v4.1-flash']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;prof.appendChild(o);});
+ prof.value='p1';
+ const model = document.querySelector('#arc_compactor_model');
+ ['gemini-4-hydrogen-按次','gemini-3.8-flash-按次','deepseek-v4.1-flash'].forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;model.appendChild(o);});
+ model.value='gemini-3.8-flash-按次';
+</script></body></html>
