@@ -331,6 +331,35 @@ function refresh() {
     return instance.index;
 }
 
+/** ¿Qué se está inyectando ahora mismo? Devuelve el texto exacto de ambos bloques. */
+function injectionPreview() {
+    const parts = [];
+    if (settings.enabled && settings.injectHeaderRules) {
+        parts.push('=== REGLAS DE CABECERA (bloque de sistema) ===\n' + HEADER_RULES);
+    }
+    if (settings.enabled && settings.injectAnchor) {
+        const previous = compactorInstance().previousAnchor();
+        parts.push('=== ANCLAJE DEL ARCO ANTERIOR (bloque de sistema) ===\n'
+            + (previous
+                ? buildInjection({ arcTitle: previous.arcTitle, anchor: previous.anchor })
+                : '(nada: no hay un arco anterior con resumen)'));
+    }
+    if (!parts.length) return '(inyección desactivada)';
+    return parts.join('\n\n\n');
+}
+
+function showInjection() {
+    const editor = document.getElementById('arc_compactor_editor');
+    if (!editor) return;
+    editor.value = injectionPreview();
+    // Sin arco ni capítulo: Guardar y Rehacer no hacen nada sobre esta vista.
+    editor.dataset.arc = '';
+    editor.dataset.chapter = '';
+    editor.scrollTop = 0;
+    const text = editor.value;
+    log(`Inyección: ${text.length} caracteres, ~${Math.ceil(text.length / 4)} tokens`);
+}
+
 function refreshInjection() {
     const active = settings.enabled;
 
@@ -1068,6 +1097,8 @@ function bindUi() {
         refresh();
         log(isArc ? 'Resumen de arco guardado a mano' : 'Resumen guardado a mano', 'ok');
     });
+
+    document.querySelector('#arc_compactor_show_inject')?.addEventListener('click', showInjection);
 
     document.querySelector('#arc_compactor_reextract')?.addEventListener('click', () => {
         const editor = document.getElementById('arc_compactor_editor');

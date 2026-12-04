@@ -61,6 +61,8 @@ if (!js.includes('c.saveMetadata()')) problems.push('el guardado del almacén no
 if (!htmlIds.has('arc_compactor_reasoning')) problems.push('falta el selector de razonamiento del resumidor');
 if (!js.includes('reasoningPayload')) problems.push('no se envía reasoning_effort al resumidor');
 if (!js.includes('stripThinking(')) problems.push('no se limpian los bloques de pensamiento de la respuesta');
+if (!htmlIds.has('arc_compactor_show_inject')) problems.push('no hay botón para ver la inyección');
+if (!js.includes('injectionPreview')) problems.push('la vista de inyección no usa el mismo texto que se envía');
 for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
     if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
 }
