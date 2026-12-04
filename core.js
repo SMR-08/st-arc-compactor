@@ -281,6 +281,22 @@ export function indexSignature(messages, overrides = null) {
     return `${list.length}|${hidden}|${ignored}|${moves}|${last.length}|${last.slice(-64)}`;
 }
 
+/**
+ * Quita bloques de razonamiento SOLO cuando vienen delimitados por etiquetas
+ * (`<thinking>…</thinking>` y equivalentes). La palabra "thinking" suelta en la
+ * prosa no se toca: no hay origen claro y cortar por ahí rompería el resumen.
+ */
+export function stripThinking(text) {
+    let out = String(text ?? '');
+    out = out.replace(/<(thinking|thought|analysis)>[\s\S]*?<\/\1>/gi, ' ');
+    // Cierre sin apertura (bloque empezado antes del corte o etiqueta perdida):
+    // lo que hay antes del cierre es el pensamiento.
+    if (/<\/(thinking|thought|analysis)>/i.test(out)) {
+        out = out.replace(/^[\s\S]*?<\/(?:thinking|thought|analysis)>/i, ' ');
+    }
+    return out.replace(/[ \t]+\n/g, '\n').trim();
+}
+
 /** Texto de un rango de mensajes, con el hablante delante. */
 export function transcriptOf(messages, start, end) {
     const list = Array.isArray(messages) ? messages : [];

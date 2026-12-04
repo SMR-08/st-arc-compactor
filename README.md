@@ -4,6 +4,19 @@ Extensión para chats de rol largos organizados por **arcos y capítulos**. Lee 
 cabeceras que escribe el modelo, compacta capítulos y arcos en resúmenes detallados
 y mantiene el contexto heredado sin ensuciar el chat.
 
+## Razonamiento del resumidor
+
+Ajuste aparte: **el modelo que resume puede pensar** (`Ninguno · Bajo · Medio · Alto · Extra alto`).
+No tiene nada que ver con el razonamiento de la escena, que nunca se envía.
+
+- Se manda como `reasoning_effort` (endpoint propio y perfil del Connection Manager).
+- Sube `max_tokens` automáticamente (+2k bajo, +4k medio, +8k alto, +16k extra alto) porque el
+  pensamiento se come parte de la salida y el resumen quedaría cortado.
+- Si el proveedor rechaza el parámetro (400 con `reasoning`/`effort`/`thinking` en el error), se
+  reintenta una vez sin él y se avisa en el registro.
+- La respuesta se limpia de bloques delimitados (`<thinking>…</thinking>`, `<thought>`,
+  `<analysis>`, y el cierre huérfano). La palabra "thinking" suelta en la prosa no se toca.
+
 ## Resumen de arco
 
 El arco se resume con los resúmenes de SUS capítulos (nunca con los mensajes crudos) **más los

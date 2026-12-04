@@ -16,6 +16,7 @@ import {
     mergeStores,
     isChapterClosed,
     indexSignature,
+    stripThinking,
     normalizeBaseUrl,
     parseModelsResponse,
     HEADER_RULES,
@@ -365,4 +366,17 @@ test('Firma del índice: cambia al ocultar un mensaje o al ignorar un capítulo'
     const index = buildIndex(hidden);
     assert.equal(index.arcs[0].chapters[0].count, 1);
     assert.equal(index.coverage.total, 2);
+});
+
+test('Limpieza: quita bloques de pensamiento solo si hay etiquetas', () => {
+    assert.equal(stripThinking('<thinking>dudas</thinking>Respuesta.'), 'Respuesta.');
+    const limpio = stripThinking('A\n<thought>pienso</thought>\nB');
+    assert.ok(limpio.includes('A') && limpio.includes('B') && !limpio.includes('pienso'));
+    // Sin etiquetas no se toca, aunque la palabra aparezca en la prosa.
+    const prosa = 'El thinking de Kirara era evidente.';
+    assert.equal(stripThinking(prosa), prosa);
+    // Cierre huérfano: lo de antes era el bloque.
+    assert.equal(stripThinking('pienso mucho</thinking>Resumen real'), 'Resumen real');
+    // Cortesía con el mayúsculas/espacios.
+    assert.equal(stripThinking('<THINKING>x</THINKING>\nListo'), 'Listo');
 });

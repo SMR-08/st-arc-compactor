@@ -49,6 +49,16 @@
                 <small>Se llama a <code>/chat/completions</code> y <code>/models</code> de esa URL. La clave vive en los ajustes de la extensión, en este navegador.</small>
             </div>
 
+            <label>Razonamiento del resumidor</label>
+            <select id="arc_compactor_reasoning" class="text_pole">
+                <option value="none">Ninguno</option>
+                <option value="low">Bajo</option>
+                <option value="medium">Medio</option>
+                <option value="high">Alto</option>
+                <option value="xhigh">Extra alto</option>
+            </select>
+            <small>Pensamiento del modelo AL RESUMIR (no se manda el de la escena). Sube max_tokens automáticamente.</small>
+
             <div class="arc_grid">
                 <label>Contexto (tokens, 0 = leer del perfil)
                     <input id="arc_compactor_context" class="text_pole" type="number" min="0" step="1000">

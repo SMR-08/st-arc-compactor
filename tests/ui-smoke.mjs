@@ -58,6 +58,9 @@ if (/let context = null/.test(js)) {
     problems.push('ctx() cachea el contexto: ST reasigna chat/chatMetadata al abrir chat y se pierden los guardados');
 }
 if (!js.includes('c.saveMetadata()')) problems.push('el guardado del almacén no es inmediato');
+if (!htmlIds.has('arc_compactor_reasoning')) problems.push('falta el selector de razonamiento del resumidor');
+if (!js.includes('reasoningPayload')) problems.push('no se envía reasoning_effort al resumidor');
+if (!js.includes('stripThinking(')) problems.push('no se limpian los bloques de pensamiento de la respuesta');
 for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
     if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
 }

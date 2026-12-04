@@ -19,7 +19,7 @@ import {
 import { extension_settings, getContext, saveMetadataDebounced } from '../../../extensions.js';
 import {
     HEADER_RULES, buildInjection, toMarkdown, parseStoreJson, mergeStores, isChapterClosed,
-    normalizeBaseUrl, parseModelsResponse, indexSignature,
+    normalizeBaseUrl, parseModelsResponse, indexSignature, stripThinking,
 } from './core.js';
 import { createCompactor, emptyStore } from './compactor.js';
 
@@ -40,6 +40,7 @@ const DEFAULTS = {
     endpointModel: '',
     contextTokens: 0,
     outputTokens: 6000,
+    reasoning: 'none',   // none | low | medium | high | xhigh: razonamiento DEL RESUMIDOR
     overlapRatio: 0.12,
     toolsEnabled: true,
     toolsAuto: false,
@@ -121,10 +122,26 @@ function countTokens(text) {
     return Promise.resolve(Math.ceil(String(text || '').length / 4));
 }
 
+/** Tokens extra para el pensamiento: se suman a max_tokens o el resumen se corta. */
+const REASONING_MARGIN = { none: 0, low: 2000, medium: 4000, high: 8000, xhigh: 16000 };
+
+/** Parámetros de razonamiento para el proveedor; null si está apagado. */
+function reasoningPayload() {
+    const level = String(settings?.reasoning || 'none').toLowerCase();
+    if (level === 'none' || !REASONING_MARGIN[level]) return null;
+    return { reasoning_effort: level };
+}
+
+function reasoningMargin() {
+    return REASONING_MARGIN[String(settings?.reasoning || 'none').toLowerCase()] || 0;
+}
+
 function pickText(result) {
-    const text = typeof result === 'string' ? result : (result?.content ?? result?.text ?? '');
-    if (!text || !String(text).trim()) throw new Error('El modelo devolvió una respuesta vacía');
-    return String(text).trim();
+    const raw = typeof result === 'string' ? result : (result?.content ?? result?.text ?? '');
+    if (!raw || !String(raw).trim()) throw new Error('El modelo devolvió una respuesta vacía');
+    const text = stripThinking(String(raw));
+    if (!text) throw new Error('El modelo solo devolvió razonamiento, sin resumen');
+    return text;
 }
 
 /** Compactación contra un endpoint propio (OpenAI compatible), sin preset del chat. */
@@ -134,18 +151,34 @@ async function callEndpoint(messages) {
     if (!settings.endpointModel) throw new Error('Falta el modelo del endpoint');
     const headers = { 'Content-Type': 'application/json' };
     if (settings.endpointKey) headers.Authorization = `Bearer ${settings.endpointKey}`;
-    const response = await fetch(`${base}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+
+    const enviar = async (reasoning) => {
+        const body = {
             model: settings.endpointModel,
             messages,
-            max_tokens: Number(settings.outputTokens) || 6000,
+            max_tokens: (Number(settings.outputTokens) || 6000) + (reasoning ? reasoningMargin() : 0),
             temperature: 0.3,
             stream: false,
-        }),
-        signal: AbortSignal.timeout(600000),
-    });
+        };
+        if (reasoning) Object.assign(body, reasoning);
+        return fetch(`${base}/chat/completions`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(600000),
+        });
+    };
+
+    const reasoning = reasoningPayload();
+    let response = await enviar(reasoning);
+    if (!response.ok && reasoning && response.status === 400) {
+        // Proveedores que no aceptan reasoning_effort: se reintenta sin él en vez de fallar.
+        const detalle = (await response.clone().text()).slice(0, 200);
+        if (/reasoning|effort|thinking/i.test(detalle)) {
+            log('El proveedor rechaza reasoning_effort: se repite sin razonamiento', 'warn');
+            response = await enviar(null);
+        }
+    }
     if (!response.ok) {
         const detail = (await response.text()).slice(0, 200);
         throw new Error(`Endpoint ${response.status}: ${detail}`);
@@ -166,8 +199,12 @@ function llm(messages) {
     if (!profileId) {
         return Promise.reject(new Error('No hay perfil de conexión: elige uno en el panel o usa un endpoint propio'));
     }
-    const maxTokens = Number(settings.outputTokens) || 6000;
-    const override = settings.llmModel ? { model: settings.llmModel } : {};
+    const reasoning = reasoningPayload();
+    const maxTokens = (Number(settings.outputTokens) || 6000) + reasoningMargin();
+    const override = {
+        ...(settings.llmModel ? { model: settings.llmModel } : {}),
+        ...(reasoning || {}),
+    };
     // includePreset/includeInstruct en false: el preset del chat (Director de juego)
     // convertiría el resumen en narración. Aquí solo manda nuestro prompt.
     return service.sendRequest(
@@ -870,6 +907,18 @@ function bindUi() {
         settings.profileModels?.length ? parseModelsResponse(settings.profileModels) : (profileModel ? [profileModel] : []),
         settings.llmModel || profileModel || '',
     );
+
+    const reasoningSelect = document.querySelector('#arc_compactor_reasoning');
+    if (reasoningSelect) {
+        reasoningSelect.value = settings.reasoning || 'none';
+        reasoningSelect.addEventListener('change', function () {
+            settings.reasoning = String(this.value || 'none');
+            saveSettingsDebounced();
+            log(settings.reasoning === 'none'
+                ? 'Razonamiento del resumidor: apagado'
+                : `Razonamiento del resumidor: ${settings.reasoning} (+${reasoningMargin()} tokens de salida)`);
+        });
+    }
 
     if (source) {
         source.value = settings.llmSource || 'profile';
