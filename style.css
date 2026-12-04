@@ -287,8 +287,8 @@
     flex-wrap: wrap;
 }
 
-#arc_compactor_panel .arc_model_row input {
-    flex: 1 1 160px;
+#arc_compactor_panel .arc_model_row select {
+    flex: 1 1 200px;
     width: auto;
     min-width: 0;
 }

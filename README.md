@@ -75,7 +75,7 @@ confirmación en el panel; con *"Ejecutarlos sin confirmar"* se ejecutan solos.
 | Inyectar anclaje del arco anterior | sí | Publica el anclaje del último arco cerrado |
 | Motor | Perfil | *Perfil del Connection Manager* o *Endpoint propio* (URL + API key) |
 | Perfil | activo | Perfil con el que se compacta; el desplegable lista los del Connection Manager |
-| Modelo | el del perfil | Se rellena solo y se puede cambiar; **Descubrir modelos** trae la lista real |
+| Modelo | el del perfil | Desplegable: se rellena con **Descubrir modelos** (no hay que escribir nada) |
 | Endpoint | vacío | URL base y API key para un endpoint propio; **Descubrir modelos** llama a `/models` |
 | Contexto | 0 (leer del perfil) | Ventana del modelo; 0 intenta leerla del perfil |
 | Salida por pasada | 6000 | Tokens máximos por llamada de compactación |

@@ -695,18 +695,35 @@ function bindUi() {
         }
     };
 
-    const modelList = document.querySelector('#arc_compactor_model_list');
+    // El modelo es un desplegable: sus opciones salen de Descubrir modelos. Antes
+    // de descubrir solo se ofrece el modelo que ya trae el perfil.
     const renderProfileModels = (models, selected) => {
-        if (!modelList) return;
-        modelList.innerHTML = '';
-        for (const id of models) {
+        if (!modelInput) return;
+        const list = [...new Set(models.filter(Boolean))];
+        modelInput.innerHTML = '';
+        if (!list.length) {
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = '— pulsa Descubrir modelos —';
+            modelInput.appendChild(placeholder);
+            modelInput.value = '';
+            return;
+        }
+        for (const id of list) {
             const option = document.createElement('option');
             option.value = id;
-            modelList.appendChild(option);
+            option.textContent = id;
+            modelInput.appendChild(option);
         }
-        if (selected && modelInput) modelInput.value = selected;
+        const chosen = selected && list.includes(selected) ? selected : list[0];
+        modelInput.value = chosen;
+        settings.llmModel = chosen;
     };
-    renderProfileModels(parseModelsResponse(settings.profileModels || []), settings.llmModel || '');
+    const profileModel = listProfiles().find(item => item.id === (settings.llmProfileId || activeProfileId()))?.model;
+    renderProfileModels(
+        settings.profileModels?.length ? parseModelsResponse(settings.profileModels) : (profileModel ? [profileModel] : []),
+        settings.llmModel || profileModel || '',
+    );
 
     if (source) {
         source.value = settings.llmSource || 'profile';
@@ -724,17 +741,18 @@ function bindUi() {
             settings.llmProfileId = String(this.value || '');
             const current = listProfiles().find(item => item.id === settings.llmProfileId);
             settings.llmModel = current?.model || '';
-            if (modelInput) modelInput.value = settings.llmModel;
+            settings.profileModels = [];
+            renderProfileModels(settings.llmModel ? [settings.llmModel] : [], settings.llmModel);
             saveSettingsDebounced();
-            log(settings.llmModel ? `Modelo: ${settings.llmModel}` : 'Modelo del perfil activo');
+            log(settings.llmModel ? `Modelo: ${settings.llmModel} (pulsa Descubrir para ver todos)` : 'Elige perfil y pulsa Descubrir modelos');
         });
     }
 
     if (modelInput) {
-        modelInput.value = settings.llmModel || '';
         modelInput.addEventListener('change', function () {
             settings.llmModel = String(this.value || '').trim();
             saveSettingsDebounced();
+            if (settings.llmModel) log(`Modelo: ${settings.llmModel}`);
         });
 
         document.querySelector('#arc_compactor_discover_profile')?.addEventListener('click', () => {
