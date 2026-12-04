@@ -309,3 +309,14 @@
     width: 100%;
     margin: 4px 0;
 }
+
+#arc_compactor_panel .arc_coverage {
+    font-size: 0.85em;
+    opacity: 0.75;
+    padding: 2px 0 6px 14px;
+}
+
+#arc_compactor_panel .arc_coverage_warn {
+    color: var(--SmartThemeEmColor, #f0b040);
+    opacity: 1;
+}

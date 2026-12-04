@@ -468,6 +468,21 @@ function renderTree() {
     const instance = compactorInstance();
     const arcs = instance.index.arcs;
 
+    const coverage = instance.index.coverage;
+    if (coverage) {
+        // Cuadre de mensajes: si un capítulo no cubre lo que debería, se ve aquí y se avisa.
+        const line = document.createElement('div');
+        const descuadre = coverage.chapters + coverage.orphans + coverage.ignored !== coverage.total;
+        line.className = 'arc_coverage' + (coverage.orphans || coverage.ignored || descuadre ? ' arc_coverage_warn' : '');
+        line.textContent = `${coverage.chapters} de ${coverage.total} mensajes en capítulos`
+            + (coverage.orphans ? ` · ${coverage.orphans} sin cabecera` : '')
+            + (coverage.ignored ? ` · ${coverage.ignored} ignorados` : '')
+            + (descuadre ? ' · ⚠ descuadre' : '');
+        line.title = 'Cada mensaje del chat debe caer en un capítulo, quedar sin cabecera o estar ignorado a mano.';
+        host.appendChild(line);
+        if (descuadre) log(`Índice descuadrado: ${coverage.chapters + coverage.orphans + coverage.ignored} de ${coverage.total}`, 'warn');
+    }
+
     const fixes = instance.overrides();
     if (fixes.ignored.length || fixes.moves.length) {
         const count = fixes.ignored.length + fixes.moves.length;

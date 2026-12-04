@@ -26,7 +26,11 @@ for (const arc of index.arcs) {
 }
 const orphans = index.orphans.reduce((sum, orphan) => sum + orphan.count, 0);
 total += orphans;
-console.log(`\nmensajes contados: ${total} | huérfanos: ${orphans} | no-sistema: ${messages.filter(m => !m.is_system).length}`);
+const coverage = index.coverage;
+console.log(`\nmensajes contados: ${total} | huérfanos: ${orphans} | no-sistema: ${coverage.total}`);
+console.log(coverage.chapters + coverage.orphans === coverage.total
+    ? `cobertura OK: ${coverage.chapters} en capítulos + ${coverage.orphans} sin cabecera = ${coverage.total}`
+    : `DESCUADRE: ${coverage.chapters + coverage.orphans} de ${coverage.total}`);
 console.log(`avisos: ${index.warnings.length}`);
 for (const warning of index.warnings) console.log('  -', warning);
 

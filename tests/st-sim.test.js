@@ -299,3 +299,24 @@ test('Índice manual: ignorar capítulo, ignorar arco y mover capítulo', () => 
     host.compactor.restoreIndex();
     assert.equal(host.compactor.index.arcs.length, 2, 'deshacer devuelve el índice original');
 });
+
+test('Cobertura: cuadra, cuenta huérfanos e ignorados', () => {
+    const host = makeHost([
+        m('sin cabecera'),                    // huérfano
+        m('[Arco: Uno | Cap. 1: A]'),
+        m('escena'),
+        m('[Arco: Uno | Cap. 2: B]'),
+        m('escena dos'),
+        m('sistema', { is_system: true }),    // no cuenta
+    ]);
+    host.compactor.refresh();
+    let cov = host.compactor.index.coverage;
+    assert.deepEqual(cov, { total: 5, chapters: 4, orphans: 1, ignored: 0 });
+
+    host.compactor.ignoreChapter('Uno', 2);
+    cov = host.compactor.index.coverage;
+    assert.deepEqual(cov, { total: 5, chapters: 2, orphans: 1, ignored: 2 });
+
+    host.compactor.restoreIndex();
+    assert.equal(host.compactor.index.coverage.ignored, 0);
+});

@@ -252,7 +252,18 @@ export function buildIndex(messages) {
         }
     }
 
-    return { arcs, orphans, warnings };
+    // Cobertura: todo mensaje de rol tiene que caer en un capítulo o en un huérfano.
+    // Si la suma no cuadra, el índice perdió texto y hay que avisar para editar el chat.
+    const total = list.filter(message => message && !message.is_system).length;
+    const chapters = arcs.reduce((sum, arc) => sum + arc.messageCount, 0);
+    const orphanCount = orphans.reduce((sum, orphan) => sum + orphan.count, 0);
+    if (chapters + orphanCount !== total) {
+        warnings.push(
+            `El índice cubre ${chapters + orphanCount} de ${total} mensajes: ${total - chapters - orphanCount} sin asignar`,
+        );
+    }
+
+    return { arcs, orphans, warnings, coverage: { total, chapters, orphans: orphanCount } };
 }
 
 /** Texto de un rango de mensajes, con el hablante delante. */

@@ -100,8 +100,17 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         return chapter || null;
     }
 
+    /** Cobertura real del índice: lo que queda en capítulos, huérfano o ignorado a mano. */
+    function withCoverage(raw) {
+        const chapters = raw.arcs.reduce((sum, arc) => sum + arc.messageCount, 0);
+        const orphans = raw.coverage?.orphans ?? 0;
+        const total = raw.coverage?.total ?? chapters + orphans;
+        raw.coverage = { total, chapters, orphans, ignored: Math.max(0, total - chapters - orphans) };
+        return raw;
+    }
+
     function refresh() {
-        index = applyOverrides(buildIndex(getChat()));
+        index = withCoverage(applyOverrides(buildIndex(getChat())));
         return index;
     }
 
