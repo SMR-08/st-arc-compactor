@@ -53,6 +53,7 @@ if (!js.includes('label.title =')) problems.push('el nombre del capítulo no lle
 if (!/const profileId = settings\.llmProfileId \|\| activeProfileId\(\)/.test(js)) {
     problems.push('la compactación no resuelve el perfil activo: daría "Profile not found (ID: undefined)"');
 }
+if (!js.includes('showArcSummary')) problems.push('el resumen del arco no se puede ver');
 for (const fn of ['pickArc', 'ignoreChapter', 'ignoreArc', 'moveChapter', 'restoreIndex']) {
     if (!js.includes(fn)) problems.push(`sin administración manual del índice: ${fn}`);
 }

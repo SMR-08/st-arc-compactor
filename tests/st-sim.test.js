@@ -320,3 +320,40 @@ test('Cobertura: cuadra, cuenta huérfanos e ignorados', () => {
     host.compactor.restoreIndex();
     assert.equal(host.compactor.index.coverage.ignored, 0);
 });
+
+test('Arco: el resumen del arco anterior entra en el prompt del siguiente', () => {
+    const host = makeHost([
+        m('[Arco: Uno | Cap. 1: A]'),
+        m('escena uno'),
+        m('[Arco: Dos | Cap. 2: B]'),
+        m('escena dos'),
+    ]);
+    host.compactor.refresh();
+    host.compactor.arcState('Uno', true).summary = 'RESUMEN COMPLETO DEL ARCO UNO';
+
+    const arcoDos = host.compactor.index.arcs.find(a => a.title === 'Dos');
+    host.compactor.arcState('Dos', true).chapters[String(arcoDos.chapters[0].number)] = {
+        number: arcoDos.chapters[0].number, name: 'B', summary: 'RESUMEN CAP 2', updatedAt: 0,
+    };
+
+    return host.compactor.compactArc('Dos').then(() => {
+        const llamada = host.llmCalls.find(c => c.system.includes('ESTRUCTURA OBLIGATORIA'));
+        assert.ok(llamada, 'se llamó al LLM para el arco');
+        assert.match(llamada.user, /ARCO ANTERIOR: Uno/);
+        assert.match(llamada.user, /RESUMEN COMPLETO DEL ARCO UNO/);
+        assert.match(llamada.user, /NO los resumas/);
+        assert.match(llamada.user, /RESUMEN CAP 2/);
+    });
+});
+
+test('Arco: sin arcos anteriores no se añade bloque de contexto', () => {
+    const host = makeHost([m('[Arco: Uno | Cap. 1: A]'), m('escena')]);
+    host.compactor.refresh();
+    host.compactor.arcState('Uno', true).chapters['1'] = {
+        number: 1, name: 'A', summary: 'RESUMEN CAP 1', updatedAt: 0,
+    };
+    return host.compactor.compactArc('Uno').then(() => {
+        const llamada = host.llmCalls.find(c => c.system.includes('ESTRUCTURA OBLIGATORIA'));
+        assert.ok(!/ARCO ANTERIOR/.test(llamada.user));
+    });
+});

@@ -26,7 +26,9 @@ export function chapterRef(title, number) {
     return `${String(title || '').trim()}::${String(number ?? 'null')}`;
 }
 
-export function createCompactor({ getChat, getStore, saveStore, llm, countTokens, getBudget, onLog = () => {} }) {
+export function createCompactor({
+    getChat, getStore, saveStore, llm, countTokens, getBudget, onLog = () => {},
+}) {
     let index = { arcs: [], warnings: [] };
 
     function store() {
@@ -248,27 +250,66 @@ export function createCompactor({ getChat, getStore, saveStore, llm, countTokens
         }
 
         const budget = Math.max(2000, await getBudget());
+
         const tokens = [];
         for (const item of chapterSummaries) tokens.push(await countTokens(item.summary));
         const total = tokens.reduce((sum, value) => sum + value, 0);
 
+        // Contexto previo: primero se mira cuánto sobra tras los capítulos y se mete
+        // OBLIGATORIAMENTE el arco inmediatamente anterior (completo, no su anclaje).
+        // Con lo que quede se añaden los más antiguos, del más reciente al más viejo.
+        const position = index.arcs.findIndex(item => item.title === arcTitle);
+        const pool = index.arcs
+            .slice(0, Math.max(0, position))
+            .map(item => ({ title: item.title, summary: arcState(item.title)?.summary || '' }))
+            .filter(item => item.summary.trim());
+
+        const previousArcs = [];
+        let previousTokens = 0;
+        const inmediato = pool[pool.length - 1];
+        if (inmediato) {
+            previousArcs.push(inmediato);
+            previousTokens = await countTokens(inmediato.summary);
+        }
+        let sobrante = budget - total - previousTokens;
+        for (let i = pool.length - 2; i >= 0; i -= 1) {
+            const usados = await countTokens(pool[i].summary);
+            if (usados > sobrante) break;
+            previousArcs.unshift(pool[i]);
+            previousTokens += usados;
+            sobrante -= usados;
+        }
+        if (pool.length) {
+            onLog(
+                `Arco "${arcTitle}": contexto previo ${previousArcs.length}/${pool.length} arco(s) `
+                + `(${previousTokens} tok, obligatorio el inmediato)`
+                + (previousArcs.length < pool.length
+                    ? ` · no caben más: ${Math.max(0, sobrante)} tok libres`
+                    : ''),
+            );
+        }
+
+        const chapterBudget = Math.max(2000, budget - previousTokens);
+
         let summary;
-        if (total <= budget) {
+        if (total <= chapterBudget) {
             onLog(`Arco "${arcTitle}": ${chapterSummaries.length} capítulos, ${total} tok → una pasada`);
-            summary = await llm(buildArcMessages({ arcTitle, chapterSummaries }));
+            summary = await llm(buildArcMessages({ arcTitle, chapterSummaries, previousArcs }));
         } else {
-            const blocks = chapterSummaries.map((item, position) => ({
-                position, text: item.summary, tokens: tokens[position],
+            const blocks = chapterSummaries.map((item, at) => ({
+                position: at, text: item.summary, tokens: tokens[at],
             }));
-            const batches = chunkBlocks(blocks, budget, 0);
+            const batches = chunkBlocks(blocks, chapterBudget, 0);
             onLog(`Arco "${arcTitle}": ${total} tok → ${batches.length} lotes + repaso final`);
             const partials = [];
-            for (const [position, batch] of batches.entries()) {
+            for (const [batchIndex, batch] of batches.entries()) {
                 const batchSummaries = batch.map((block, offset) => ({
-                    label: `Lote ${position + 1}.${offset + 1}`,
+                    label: `Lote ${batchIndex + 1}.${offset + 1}`,
                     summary: block.text,
                 }));
-                partials.push(await llm(buildArcMessages({ arcTitle, chapterSummaries: batchSummaries })));
+                partials.push(await llm(buildArcMessages({
+                    arcTitle, chapterSummaries: batchSummaries, previousArcs,
+                })));
             }
             summary = await llm(buildMergeMessages({
                 arcTitle, chapterNumber: '—', chapterName: 'repaso final', partials,

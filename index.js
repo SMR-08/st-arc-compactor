@@ -563,6 +563,9 @@ function renderTree() {
             refreshInjection();
             });
         }));
+        if (instance.arcState(arc.title)?.summary) {
+            actions.appendChild(miniButton('Ver', () => showArcSummary(arc.title)));
+        }
         actions.appendChild(miniButton('Exportar .md', () => exportArc(arc.title)));
         actions.appendChild(miniButton('Ignorar arco', async () => {
             const ok = await confirmAction(
@@ -632,6 +635,17 @@ function showSummary(arcTitle, chapterNumber) {
     editor.dataset.chapter = String(chapterNumber);
     editor.focus();
     log(`Editando Cap. ${chapterNumber}`);
+}
+
+function showArcSummary(arcTitle) {
+    const state = compactorInstance().arcState(arcTitle);
+    const editor = document.getElementById('arc_compactor_editor');
+    if (!editor) return;
+    editor.value = state?.summary || '';
+    editor.dataset.arc = arcTitle;
+    editor.dataset.chapter = 'arc';
+    editor.focus();
+    log(state?.summary ? `Resumen del arco "${arcTitle}"` : `El arco "${arcTitle}" no tiene resumen todavía`);
 }
 
 function exportArc(arcTitle) {
@@ -977,21 +991,33 @@ function bindUi() {
     document.querySelector('#arc_compactor_save')?.addEventListener('click', () => {
         const editor = document.getElementById('arc_compactor_editor');
         if (!editor?.dataset.arc) return;
-        const state = compactorInstance().chapterState(editor.dataset.arc, Number(editor.dataset.chapter), '', true);
+        const isArc = editor.dataset.chapter === 'arc';
+        const state = isArc
+            ? compactorInstance().arcState(editor.dataset.arc, true)
+            : compactorInstance().chapterState(editor.dataset.arc, Number(editor.dataset.chapter), '', true);
         if (!state) return;
         state.summary = editor.value;
+        if (isArc) state.anchor = extractAnchor(editor.value, 8000);
         state.updatedAt = Date.now();
         saveMetadataDebounced();
         refresh();
-        log('Resumen guardado a mano', 'ok');
+        log(isArc ? 'Resumen de arco guardado a mano' : 'Resumen guardado a mano', 'ok');
     });
 
     document.querySelector('#arc_compactor_reextract')?.addEventListener('click', () => {
         const editor = document.getElementById('arc_compactor_editor');
         if (!editor?.dataset.arc) return;
         const arcTitle = editor.dataset.arc;
-        const chapterNumber = Number(editor.dataset.chapter);
+        const isArc = editor.dataset.chapter === 'arc';
         runExclusive('Rehaciendo resumen…', async () => {
+            if (isArc) {
+                await compactorInstance().compactArc(arcTitle);
+                refresh();
+                refreshInjection();
+                showArcSummary(arcTitle);
+                return;
+            }
+            const chapterNumber = Number(editor.dataset.chapter);
             await compactorInstance().compactChapter(arcTitle, chapterNumber);
             refresh();
             showSummary(arcTitle, chapterNumber);

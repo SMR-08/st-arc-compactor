@@ -4,6 +4,19 @@ Extensión para chats de rol largos organizados por **arcos y capítulos**. Lee 
 cabeceras que escribe el modelo, compacta capítulos y arcos en resúmenes detallados
 y mantiene el contexto heredado sin ensuciar el chat.
 
+## Resumen de arco
+
+El arco se resume con los resúmenes de SUS capítulos (nunca con los mensajes crudos) **más los
+resúmenes completos de los arcos anteriores**, en este orden:
+
+1. Se cuentan los capítulos y se mira cuánto presupuesto sobra.
+2. Entra siempre el arco **inmediatamente anterior**, completo, aunque apriete.
+3. Con lo que quede se añaden los más antiguos, del más reciente al más viejo; si uno no cabe,
+   se para (no se recorta ninguno a medias).
+4. El troceo de los capítulos usa el presupuesto restante.
+
+El bloque previo va marcado como "ya ocurrió, no lo resumas" y alimenta la sección 1 del resumen.
+
 ## Índice manual
 
 - **Mensajes ocultos**: `/hide` en SillyTavern marca el mensaje como `is_system`, y el índice y el

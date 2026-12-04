@@ -446,7 +446,8 @@ const ARC_RULES = [
     '- Si un capítulo aporta poco, dilo en una línea en vez de inflarlo.',
     '',
     'ESTRUCTURA OBLIGATORIA (markdown, español):',
-    '1. Conexión con el arco anterior: qué recibe este arco.',
+    '1. Conexión con los arcos anteriores: qué recibe este arco. Basate SOLO en el bloque de',
+    '   arcos anteriores; si un dato no está ahí, escribe que no consta en la crónica.',
     '2. Cronología utilizable y conflictos de calendario.',
     '3. Capítulos: uno por sección, con hechos, motivos y consecuencias.',
     '4. Estado de personajes y relaciones al cierre.',
@@ -457,13 +458,25 @@ const ARC_RULES = [
     '9. Anclaje final compacto para el siguiente arco (máximo 1200 palabras, autocontenido).',
 ].join('\n');
 
-export function buildArcMessages({ arcTitle, chapterSummaries }) {
+export function buildArcMessages({ arcTitle, chapterSummaries, previousArcs = [] }) {
     const body = chapterSummaries
         .map(item => `--- ${item.label} ---\n${item.summary}`)
         .join('\n\n');
+    const previous = (Array.isArray(previousArcs) ? previousArcs : [])
+        .filter(item => item && String(item.summary || '').trim())
+        .map(item => `--- ARCO ANTERIOR: ${item.title} ---\n${item.summary}`)
+        .join('\n\n');
+    const user = [
+        `Resumen de arco — ${arcTitle}`,
+        previous
+            ? '\nContexto de arcos anteriores. Ya ocurrieron: NO los resumas ni los repitas; sirven para la\n'
+              + 'sección 1 y para no contradecir hechos ya establecidos.\n\n' + previous
+            : '',
+        `\n${body}`,
+    ].join('\n');
     return [
         { role: 'system', content: ARC_RULES },
-        { role: 'user', content: `Resumen de arco — ${arcTitle}\n\n${body}` },
+        { role: 'user', content: user },
     ];
 }
 
