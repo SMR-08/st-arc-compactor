@@ -380,3 +380,27 @@ test('Limpieza: quita bloques de pensamiento solo si hay etiquetas', () => {
     // Cortesía con el mayúsculas/espacios.
     assert.equal(stripThinking('<THINKING>x</THINKING>\nListo'), 'Listo');
 });
+
+test('Cabecera: una nota OOC delante no oculta el capítulo', () => {
+    const mes = '[[OOC: reescribe esto con dos cambios.]]\n\n[Arco: Antología | Cap. 37: Los días en Tokio]\nShoko no se conformó.';
+    const header = headerOfMessage(msg(mes));
+    assert.ok(header, 'detecta la cabecera tras el OOC');
+    assert.equal(header.arcTitle, 'Antología');
+    assert.equal(header.chapterNumber, 37);
+
+    const index = buildIndex([msg('[Arco: Antología | Cap. 36: Antes]'), msg(mes)]);
+    assert.deepEqual(index.arcs[0].chapters.map(c => c.number), [36, 37]);
+    assert.equal(index.arcs[0].chapters[1].count, 1);
+});
+
+test('Transcripción: quita la línea OOC y conserva la escena del mismo mensaje', () => {
+    const mes = '[[OOC: instrucciones para el modelo]]\n\n[Arco: X | Cap. 1: Uno]\nShoko no se conformó.';
+    const text = transcriptOf([msg(mes)], 0, 0);
+    assert.ok(!/OOC/.test(text), 'la nota OOC no entra');
+    assert.ok(/Shoko no se conformó/.test(text), 'la escena sí entra');
+});
+
+test('Transcripción: un mensaje que solo era OOC se descarta entero', () => {
+    const text = transcriptOf([msg('OOC: cambia el tono', { is_user: true })], 0, 0);
+    assert.equal(text, '');
+});

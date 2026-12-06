@@ -88,9 +88,15 @@ export function parseHeader(line) {
 /** Cabecera de un mensaje: primera línea no vacía, con tolerancia a espacios y markdown. */
 export function headerOfMessage(message) {
     if (!message || typeof message.mes !== 'string') return null;
-    const firstLine = message.mes.split('\n').map(l => l.trim()).find(l => l.length > 0) || '';
-    const stripped = firstLine.replace(/^\*+|\*+$/g, '').trim();
-    return parseHeader(stripped);
+    const lines = message.mes.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    // El modelo a veces antepone una nota OOC a la cabecera; se saltan esas líneas
+    // (máximo dos) en vez de perder el capítulo por mirar solo la primera.
+    for (const line of lines.slice(0, 3)) {
+        const stripped = line.replace(/^\*+|\*+$/g, '').trim();
+        if (/^\[*\s*OOC\b/i.test(stripped)) continue;
+        return parseHeader(stripped);
+    }
+    return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,11 +310,14 @@ export function transcriptOf(messages, start, end) {
     for (let index = start; index <= end && index < list.length; index += 1) {
         const message = list[index];
         if (!message || message.is_system) continue;
-        const text = typeof message.mes === 'string' ? message.mes.trim() : '';
+        let text = typeof message.mes === 'string' ? message.mes.trim() : '';
         if (!text) continue;
-        // Ruido que no es ficción: bloques de herramientas y mensajes OOC. Si entran en el
-        // transcript, el resumen los narra como si hubieran ocurrido en la escena.
-        if (/^<details/i.test(text) || /^OOC\s*:/i.test(text)) continue;
+        // Nota OOC delante: se quita la LÍNEA, no el mensaje (suele llevar la escena detrás).
+        const renglones = text.split('\n');
+        while (renglones.length && /^\[*\s*OOC\s*:/i.test(renglones[0].trim())) renglones.shift();
+        text = renglones.join('\n').trim();
+        // Ruido que no es ficción: bloques de herramientas y mensajes que solo eran OOC.
+        if (!text || /^<details/i.test(text)) continue;
         const speaker = message.is_user ? (message.name || 'Usuario') : (message.name || 'Narrador');
         lines.push(`### ${speaker}\n${text}`);
     }
