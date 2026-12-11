@@ -339,9 +339,9 @@ function injectionPreview() {
     }
     if (settings.enabled && settings.injectAnchor) {
         const previous = compactorInstance().previousAnchor();
-        parts.push('=== ANCLAJE DEL ARCO ANTERIOR (bloque de sistema) ===\n'
+        parts.push('=== MEMORIA DE ARCOS ANTERIORES (bloque de sistema) ===\n'
             + (previous
-                ? buildInjection({ arcTitle: previous.arcTitle, anchor: previous.anchor })
+                ? buildInjection(previous)
                 : '(nada: no hay un arco anterior con resumen)'));
     }
     if (!parts.length) return '(inyección desactivada)';
@@ -375,7 +375,7 @@ function refreshInjection() {
     let text = '';
     if (active && settings.injectAnchor) {
         const previous = compactorInstance().previousAnchor();
-        if (previous) text = buildInjection({ arcTitle: previous.arcTitle, anchor: previous.anchor });
+        if (previous) text = buildInjection(previous);
     }
     setExtensionPrompt(
         INJECT_ANCHOR,

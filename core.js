@@ -23,6 +23,9 @@ export const INJECTION_PREAMBLE = [
     'No lo narres, no lo repitas y no lo continúes: úsalo solo para mantener coherencia cuando sea pertinente.',
 ].join(' ');
 
+/** Presupuesto del bloque de memoria inyectado, en caracteres (≈ /4 tokens). */
+export const INJECTION_MAX_CHARS = 24000;
+
 // ---------------------------------------------------------------------------
 // Cabeceras
 // ---------------------------------------------------------------------------
@@ -527,14 +530,40 @@ export function extractAnchor(summary, maxChars = 7000) {
     return anchor.slice(0, maxChars);
 }
 
-/** Bloque que se inyecta en el prompt (sin convertirlo en mensaje del chat). */
-export function buildInjection({ arcTitle, anchor, chapterLabel }) {
-    const body = String(anchor || '').trim();
+/**
+ * Bloque que se inyecta en el prompt (sin convertirlo en mensaje del chat).
+ *
+ * `summary` es el resumen completo del arco inmediatamente anterior; `earlier`
+ * son los arcos más antiguos, que solo aportan su anclaje final compacto.
+ * ponytail: tope global en caracteres (≈ /4 tokens); si se queda corto, subirlo.
+ */
+export function buildInjection({ arcTitle, summary, anchor, earlier = [], chapterLabel, maxChars = INJECTION_MAX_CHARS }) {
+    const body = String(summary || anchor || '').trim();
     if (!body) return '';
     const heading = [`## Memoria de arcos anteriores`, arcTitle ? `Arco cerrado: ${arcTitle}` : '', chapterLabel ? `Último capítulo: ${chapterLabel}` : '']
         .filter(Boolean)
         .join('\n');
-    return `${heading}\n${INJECTION_PREAMBLE}\n\n${body}`;
+    const sections = [`${heading}\n${INJECTION_PREAMBLE}\n\n${body}`];
+
+    let used = body.length;
+    const blocks = [];
+    let omitted = 0;
+    const older = (Array.isArray(earlier) ? earlier : [])
+        .map(item => ({ title: item?.title, anchor: String(item?.anchor || '').trim() }))
+        .filter(item => item.anchor);
+    for (const [position, item] of older.entries()) {
+        const block = `--- Arco: ${item.title} ---\n${item.anchor}`;
+        // Del más reciente al más viejo: si uno no cabe, se para (no se recorta a medias).
+        if (used + block.length > maxChars) {
+            omitted = older.length - position;
+            break;
+        }
+        blocks.push(block);
+        used += block.length;
+    }
+    if (blocks.length) sections.push(`### Arcos anteriores (anclaje compacto)\n\n${blocks.join('\n\n')}`);
+    if (omitted) sections.push(`_(${omitted} arco(s) más antiguos omitidos: no caben en el presupuesto de inyección.)_`);
+    return sections.join('\n\n');
 }
 
 // ---------------------------------------------------------------------------

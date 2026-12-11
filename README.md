@@ -64,6 +64,17 @@ mensaje de sistema al bloque de contexto, **antes** del historial
 La inyección va precedida de un encuadre: *"Contexto de arcos anteriores… referencia,
 no narración; no lo repitas"*.
 
+### Qué se inyecta de cada arco
+
+- El arco **inmediatamente anterior** va con su **resumen completo**. Es el contexto que
+  de verdad se usa, y con el anclaje solo se perdía el detalle causal de lo recién jugado.
+- Los arcos **más antiguos** aportan únicamente su **anclaje final compacto**, del más
+  reciente al más viejo.
+- Presupuesto del bloque completo: 24.000 caracteres (≈6.000 tokens). El del arco
+  inmediato entra siempre; los anclajes se añaden mientras quepan y, si alguno no cabe,
+  se omite entero (no se recorta a medias) y se avisa en el texto con cuántos quedaron
+  fuera. **Ver inyección** muestra el resultado exacto.
+
 ## Instalación
 
 Copia la carpeta en `data/default-user/extensions/st-arc-compactor` y recarga
@@ -78,9 +89,10 @@ compactación con un perfil). No requiere backend propio.
    inyectar la regla si tu preset no la trae).
 2. Cuando termina un capítulo, pulsa **Compactar** en su fila. El resumen se guarda
    en el chat y se puede **Ver**, editar, **Guardar** o **Rehacer**.
-3. Al cerrar un arco, **Cerrar arco** compacta todos sus capítulos y genera la
-   sección *Anclaje final compacto*. Ese anclaje se inyecta automáticamente cuando
-   empieza el arco siguiente.
+3. Al cerrar un arco, **Cerrar arco** compacta todos sus capítulos y genera el
+   resumen de arco con su sección *Anclaje final compacto*. Cuando empieza el arco
+   siguiente se inyecta el **resumen completo** de ese arco; los anteriores ya solo
+   aportan su anclaje.
 4. **Exportar .md** descarga el arco con sus capítulos y resúmenes.
 
 Si el capítulo o el arco no caben en la ventana del modelo, el trabajo se trocea:
@@ -107,7 +119,7 @@ confirmación en el panel; con *"Ejecutarlos sin confirmar"* se ejecutan solos.
 |---|---|---|
 | Activo | sí | Interruptor general de índice e inyección |
 | Inyectar reglas de cabecera | sí | Añade la regla del formato de cabecera (útil si tu preset no la trae) |
-| Inyectar anclaje del arco anterior | sí | Publica el anclaje del último arco cerrado |
+| Inyectar memoria de arcos anteriores | sí | Resumen completo del último arco cerrado + anclaje de los anteriores |
 | Motor | Perfil | *Perfil del Connection Manager* o *Endpoint propio* (URL + API key) |
 | Perfil | activo | Perfil con el que se compacta; el desplegable lista los del Connection Manager |
 | Modelo | el del perfil | Desplegable: se rellena con **Descubrir modelos** (no hay que escribir nada) |

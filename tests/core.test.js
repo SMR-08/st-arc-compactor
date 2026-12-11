@@ -138,6 +138,19 @@ test('Inyección: encuadre, título y anclaje; vacía sin anclaje', () => {
     assert.equal(buildInjection({ arcTitle: 'X', anchor: '   ' }), '');
 });
 
+test('Inyección: el inmediato completo y los antiguos por anclaje, con presupuesto', () => {
+    const text = buildInjection({
+        arcTitle: 'Actual',
+        summary: 'RESUMEN COMPLETO',
+        earlier: [{ title: 'B', anchor: 'a'.repeat(100) }, { title: 'A', anchor: 'b'.repeat(100) }],
+        maxChars: 180,
+    });
+    assert.ok(text.includes('RESUMEN COMPLETO'));
+    assert.ok(text.includes('--- Arco: B ---'));
+    assert.ok(!text.includes('--- Arco: A ---'), 'el antiguo que no cabe se omite entero');
+    assert.ok(text.includes('1 arco(s) más antiguos omitidos'));
+});
+
 test('Prompts: capítulo, unión y arco llevan el contexto necesario', () => {
     const chapter = buildChapterMessages({
         arcTitle: 'A', chapterNumber: 3, chapterName: 'N', partIndex: 0, partCount: 2,

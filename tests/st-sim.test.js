@@ -151,7 +151,7 @@ test('ST sim: la inyección va en IN_PROMPT (sistema) y no al final del historia
     host.setExtensionPrompt('arc_compactor_header', HEADER_RULES, IN_PROMPT, 0, false, 'system');
     const previous = host.compactor.previousAnchor();
     assert.equal(previous.arcTitle, 'El Eco');
-    host.setExtensionPrompt('arc_compactor_anchor', buildInjection({ arcTitle: previous.arcTitle, anchor: previous.anchor }), IN_PROMPT, 0, false, 'system');
+    host.setExtensionPrompt('arc_compactor_anchor', buildInjection(previous), IN_PROMPT, 0, false, 'system');
 
     const prompt = host.buildPrompt();
     const anchorIndex = prompt.findIndex(message => message.content.includes('Anclaje del arco uno'));
@@ -211,7 +211,7 @@ test('ST sim: un arco solo no inyecta nada; con dos, se inyecta el anterior', as
     double.compactor.arcState('El Eco', true).anchor = 'anclaje eco';
     const previous = double.compactor.previousAnchor();
     assert.equal(previous.arcTitle, 'El Eco');
-    assert.equal(previous.anchor, 'anclaje eco');
+    assert.equal(previous.summary, 'anclaje eco');
 });
 
 test('ST sim: extractAnchor acepta el resumen simulado del LLM', () => {
@@ -260,6 +260,46 @@ test('ST sim: el anclaje inyectado es solo del arco inmediatamente anterior', ()
 
     host.compactor.arcState('Dos', true).anchor = 'anclaje del dos';
     assert.equal(host.compactor.previousAnchor().arcTitle, 'Dos');
+});
+
+test('ST sim: el arco inmediato va completo y los antiguos solo su anclaje', () => {
+    const chat = [
+        m('[Arco: Uno | Cap. 1: A]'), m('texto uno'),
+        m('[Arco: Dos | Cap. 1: B]'), m('texto dos'),
+        m('[Arco: Tres | Cap. 1: C]'), m('texto tres'),
+        m('[Arco: Cuatro | Cap. 1: D]'), m('texto cuatro'),
+    ];
+    const host = makeHost(chat);
+    host.compactor.refresh();
+    for (const [title, body] of [['Uno', 'uno'], ['Dos', 'dos'], ['Tres', 'tres']]) {
+        host.compactor.arcState(title, true).summary = `RESUMEN COMPLETO ${body.toUpperCase()}`;
+        host.compactor.arcState(title).anchor = `ANCLAJE ${body.toUpperCase()}`;
+    }
+
+    const memory = host.compactor.previousAnchor();
+    assert.equal(memory.arcTitle, 'Tres');
+    assert.equal(memory.summary, 'RESUMEN COMPLETO TRES');
+    assert.deepEqual(memory.earlier.map(item => item.title), ['Dos', 'Uno']);
+    assert.deepEqual(memory.earlier.map(item => item.anchor), ['ANCLAJE DOS', 'ANCLAJE UNO']);
+
+    const text = buildInjection(memory);
+    assert.ok(text.includes('RESUMEN COMPLETO TRES'));
+    assert.ok(!text.includes('RESUMEN COMPLETO DOS'), 'el arco antiguo no va completo');
+    assert.ok(text.indexOf('ANCLAJE DOS') < text.indexOf('ANCLAJE UNO'), 'del más reciente al más viejo');
+});
+
+test('ST sim: si el último arco ya se cerró, su resumen entra completo', () => {
+    const host = makeHost(storyChat());
+    host.compactor.refresh();
+    host.compactor.arcState('El Eco', true).summary = 'COMPLETO ECO';
+    host.compactor.arcState('El Eco').anchor = 'ANCLAJE ECO';
+    host.compactor.arcState('Velo de Ceniza', true).summary = 'COMPLETO VELO';
+    host.compactor.arcState('Velo de Ceniza').anchor = 'ANCLAJE VELO';
+
+    const memory = host.compactor.previousAnchor();
+    assert.equal(memory.arcTitle, 'Velo de Ceniza');
+    assert.equal(memory.summary, 'COMPLETO VELO');
+    assert.deepEqual(memory.earlier.map(item => item.title), ['El Eco']);
 });
 
 test('ST sim: compactRange no exige que el rango esté en el índice', async () => {

@@ -326,16 +326,28 @@ export function createCompactor({
     }
 
     /**
-     * Anclaje del arco inmediatamente anterior. Solo ese: mirar más atrás
-     * inyectaría contexto de hace dos arcos como si fuera el anterior.
+     * Memoria de los arcos cerrados para inyectar: el más reciente con resumen
+     * (o el anterior, si el arco en curso es el último) va COMPLETO; los más
+     * antiguos, solo su anclaje final compacto, del más reciente al más viejo.
      */
     function previousAnchor() {
         const arcs = index.arcs;
         if (arcs.length < 2) return null;
-        const previous = arcs[arcs.length - 2];
+        const last = arcs[arcs.length - 1];
+        const lastState = arcState(last.title);
+        const lastClosed = Boolean(String(lastState?.summary || lastState?.anchor || '').trim());
+        const position = lastClosed ? arcs.length - 1 : arcs.length - 2;
+        const previous = arcs[position];
         const state = arcState(previous.title);
-        const anchor = state?.anchor || extractAnchor(state?.summary || '', 8000);
-        return anchor ? { arcTitle: previous.title, anchor } : null;
+        const summary = String(state?.summary || '').trim() || String(state?.anchor || '').trim();
+        if (!summary) return null;
+        const earlier = [];
+        for (let i = position - 1; i >= 0; i -= 1) {
+            const older = arcState(arcs[i].title);
+            const anchor = String(older?.anchor || '').trim() || extractAnchor(older?.summary || '', 8000);
+            if (anchor) earlier.push({ title: arcs[i].title, anchor });
+        }
+        return { arcTitle: previous.title, summary, earlier };
     }
 
     /** ¿El resumen guardado corresponde al texto actual del capítulo? */
